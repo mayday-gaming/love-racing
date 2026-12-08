@@ -336,3 +336,62 @@ body.screen {
     margin-top: 4rem;
   }
 }
+
+/* ---------- sound toggle ---------- */
+
+.sound-toggle {
+  position: fixed;
+  top: 2.2vh;
+  right: 2vw;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(40, 35, 64, 0.85);
+  color: var(--line);
+  font: 500 0.9rem/1 var(--body);
+  cursor: pointer;
+}
+
+.sound-toggle svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.sound-toggle[aria-pressed="true"] .mute,
+.sound-toggle[aria-pressed="false"] .waves {
+  display: none;
+}
+
+.sound-toggle[aria-pressed="false"] {
+  background: var(--sun);
+  color: var(--asphalt);
+}
+
+/* during the race the toggle shrinks to an icon */
+body:has(.game:not([hidden])) .sound-label {
+  display: none;
+}
+
+body:has(.game:not([hidden])) .sound-toggle {
+  top: auto;
+  bottom: 1.2vh;
+  right: 50%;
+  transform: translateX(50%);
+  opacity: 0.6;
+}
+
+/* new driver on the grid */
+.slot.is-filled .slot-name {
+  animation: drop-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+@keyframes drop-in {
+  from {
+    transform: translateY(-1.2rem) scale(0.8);
+    opacity: 0;
+  }
+}

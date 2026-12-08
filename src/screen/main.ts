@@ -11,6 +11,7 @@ import { randomCode, isValidCode, BOT_NAME } from "../shared/protocol";
 import { Game } from "../game/game";
 import { formatTime, type Result } from "../game/sim/race";
 import { NO_INPUT } from "../game/sim/kart";
+import { audio } from "../game/audio";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -141,12 +142,19 @@ function hintFor(room: GameRoom): string {
 
 let lastPhase = "lobby";
 let goUntil = 0;
+let lastBeep = -1;
 
 function renderLights(room: GameRoom, rerender: () => void) {
   const lights = $("#lights");
   if (room.phase === "race" && lastPhase === "countdown") {
     goUntil = performance.now() + 900;
     setTimeout(rerender, 950);
+  }
+  if (room.phase === "countdown" && room.countdown !== lastBeep) {
+    lastBeep = room.countdown;
+    audio.beep(room.countdown);
+  } else if (room.phase !== "countdown") {
+    lastBeep = -1;
   }
   lastPhase = room.phase;
   const go = room.phase === "race" && performance.now() < goUntil;
@@ -166,6 +174,33 @@ function showFatal(message: string) {
 function lapsFromUrl(): number {
   const n = Number(new URLSearchParams(location.search).get("laps"));
   return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 3;
+}
+
+const SOUND_KEY = "love-racing:sound";
+
+/** Browsers need a click before playing audio: a toggle, remembered across visits. */
+function setupSound(phase: string) {
+  const btn = $<HTMLButtonElement>("#sound");
+  const label = btn.querySelector(".sound-label") as HTMLElement;
+  const apply = (on: boolean) => {
+    audio.setEnabled(on);
+    btn.setAttribute("aria-pressed", String(on));
+    label.textContent = on ? "Audio acceso" : "Attiva l'audio";
+    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
+    if (on) audio.play(phase === "race" || phase === "countdown" ? "race" : "lobby");
+  };
+  btn.addEventListener("click", () => apply(!audio.enabled));
+  // If audio was on last time, switch it on at the first click or key press.
+  if (localStorage.getItem(SOUND_KEY) !== "off") {
+    const first = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.("#sound")) return; // the toggle handles itself
+      if (!audio.enabled) apply(true);
+      document.removeEventListener("pointerdown", first);
+      document.removeEventListener("keydown", first);
+    };
+    document.addEventListener("pointerdown", first);
+    document.addEventListener("keydown", first);
+  }
 }
 
 function showResults(results: Result[]) {
@@ -234,6 +269,8 @@ async function main() {
       });
     } else if (phase === "race") {
       game?.go();
+      audio.beep(0);
+      audio.play("race");
       // keep the phones' top bar up to date with place and lap
       hudTimer = window.setInterval(() => {
         if (!game) return;
@@ -246,7 +283,10 @@ async function main() {
       }, 500);
     } else if (phase === "results") {
       window.clearInterval(hudTimer);
+      audio.stopMusic();
+      setTimeout(() => room.phase === "results" && audio.play("lobby"), 2500);
     } else if (phase === "lobby") {
+      audio.play("lobby");
       stopGame();
       $("#results").hidden = true;
       $("#game").hidden = true;
@@ -272,6 +312,8 @@ async function main() {
   if (new URLSearchParams(location.search).has("debug")) {
     Object.assign(window, { loveRacing: { room, game: () => game } });
   }
+
+  setupSound(room.phase);
 
   $("#back").addEventListener("click", () => room.backToLobby());
   $("#rematch").addEventListener("click", () => room.rematch());
