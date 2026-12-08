@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1D1A2E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Love Racing · Controller</title>
+  </head>
+  <body class="controller">
+    <!-- 1. Join -->
+    <section id="join" class="join">
+      <h1 class="join-brand" aria-label="Love Racing">
+        <span aria-hidden="true">L</span><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M20 35 3 18A9.5 9.5 0 0 1 20 6a9.5 9.5 0 0 1 17 12Z" /></svg><span aria-hidden="true">ve Racing</span>
+      </h1>
+      <form id="join-form" class="join-form" autocomplete="off">
+        <label id="code-field" class="field">
+          <span>Codice stanza</span>
+          <input id="code" name="code" inputmode="text" autocapitalize="characters" maxlength="4" spellcheck="false" placeholder="ABCD" required />
+        </label>
+        <p id="room-line" class="room-line" hidden>Stanza <strong id="room-code"></strong></p>
+        <label class="field">
+          <span>Chi guida?</span>
+          <input id="name" name="name" maxlength="14" placeholder="Il tuo nome" required />
+        </label>
+        <div class="quick-names" role="group" aria-label="Nomi rapidi">
+          <button type="button" class="chip" data-name="Luca">Luca</button>
+          <button type="button" class="chip" data-name="Nicole">Nicole</button>
+        </div>
+        <p id="join-error" class="join-error" role="alert"></p>
+        <button id="join-btn" class="btn btn-big" type="submit">Entra in griglia</button>
+      </form>
+    </section>
+
+    <!-- 2. Pad -->
+    <section id="pad" class="pad" hidden>
+      <header class="pad-bar">
+        <span id="me" class="me"></span>
+        <span id="phase" class="phase"></span>
+        <span id="ping" class="pad-ping"></span>
+        <button id="steer-mode" class="pill" type="button">Sterzo: touch</button>
+        <button id="center" class="pill" type="button" hidden>Centra</button>
+        <button id="ready" class="pill pill-ready" type="button">Sono pronto</button>
+      </header>
+
+      <div id="steer-zone" class="steer-zone">
+        <div class="steer-track"><div id="steer-knob" class="steer-knob"></div></div>
+        <p id="steer-help" class="steer-help">Trascina a destra e sinistra</p>
+      </div>
+
+      <div class="pedals">
+        <button id="brake" class="pedal-btn brake" type="button" aria-label="Freno">Freno</button>
+        <button id="gas" class="pedal-btn gas" type="button" aria-label="Gas">Gas</button>
+      </div>
+
+      <div id="big" class="big" hidden aria-live="assertive"></div>
+    </section>
+
+    <!-- overlays -->
+    <div id="rotate" class="overlay rotate" hidden>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="4"/><path d="M50 40a18 18 0 0 1-18 18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="m28 54 4 4-4 4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p>Gira il telefono in orizzontale</p>
+    </div>
+
+    <div id="conn" class="overlay" hidden>
+      <p id="conn-msg">Mi ricollego allo schermo…</p>
+      <button id="leave" class="btn" type="button">Cambia stanza</button>
+    </div>
+
+    <script type="module" src="./src/controller/main.ts"></script>
+  </body>
+</html>

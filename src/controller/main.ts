@@ -1,0 +1,432 @@
+import "@fontsource/bungee";
+import "@fontsource-variable/rubik";
+import "../shared/base.css";
+import "./controller.css";
+
+import { joinRoom, RoomNotFoundError, type Conn } from "../shared/transport";
+import {
+  clamp,
+  cleanName,
+  isValidCode,
+  normalizeCode,
+  type Phase,
+  type ToController,
+  type ToScreen,
+} from "../shared/protocol";
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+const NAME_KEY = "love-racing:name";
+const tokenKey = (code: string) => `love-racing:token:${code}`;
+
+const SEND_EVERY_MS = 33; // ~30 Hz
+const KEEPALIVE_MS = 250;
+const PING_EVERY_MS = 1000;
+const LOST_AFTER_MS = 4000;
+const TILT_MAX_DEG = 32;
+
+// ---------------------------------------------------------------- state
+
+const state = {
+  code: "",
+  name: "",
+  conn: null as Conn | null,
+  joined: false,
+  leaving: false,
+  phase: "lobby" as Phase,
+  ready: false,
+  steer: 0,
+  gas: false,
+  brake: false,
+  rtt: null as number | null,
+  lastPong: 0,
+  steerMode: "touch" as "touch" | "tilt",
+  tiltNeutral: null as number | null,
+  tiltAngle: 0,
+};
+
+const vibrate = (ms: number | number[]) => navigator.vibrate?.(ms);
+
+function send(msg: ToScreen) {
+  state.conn?.send(msg);
+}
+
+// ---------------------------------------------------------------- join form
+
+function setupJoin() {
+  const params = new URLSearchParams(location.search);
+  const fromUrl = normalizeCode(params.get("room") ?? "");
+  const codeInput = $<HTMLInputElement>("#code");
+  const nameInput = $<HTMLInputElement>("#name");
+
+  if (isValidCode(fromUrl)) {
+    state.code = fromUrl;
+    $("#code-field").hidden = true;
+    codeInput.required = false;
+    $("#room-line").hidden = false;
+    $("#room-code").textContent = fromUrl;
+  }
+  codeInput.addEventListener("input", () => {
+    codeInput.value = normalizeCode(codeInput.value);
+  });
+
+  nameInput.value = localStorage.getItem(NAME_KEY) ?? "";
+  const chips = [...document.querySelectorAll<HTMLButtonElement>(".chip")];
+  const syncChips = () =>
+    chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.name === nameInput.value.trim())));
+  chips.forEach((c) =>
+    c.addEventListener("click", () => {
+      nameInput.value = c.dataset.name!;
+      syncChips();
+    }),
+  );
+  nameInput.addEventListener("input", syncChips);
+  syncChips();
+
+  $<HTMLFormElement>("#join-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = state.code || normalizeCode(codeInput.value);
+    const name = cleanName(nameInput.value);
+    if (!isValidCode(code)) return showJoinError("Il codice è di 4 caratteri: lo trovi sullo schermo.");
+    if (!name) return showJoinError("Scrivi il nome di chi guida.");
+    state.code = code;
+    state.name = name;
+    localStorage.setItem(NAME_KEY, name);
+    goFullscreen();
+    await connect(true);
+  });
+}
+
+function showJoinError(msg: string) {
+  $("#join-error").textContent = msg;
+}
+
+async function goFullscreen() {
+  try {
+    await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape");
+  } catch {
+    /* iOS Safari: neither is supported, the rotate hint covers it */
+  }
+}
+
+// ---------------------------------------------------------------- connection
+
+async function connect(firstTime: boolean) {
+  const btn = $<HTMLButtonElement>("#join-btn");
+  if (firstTime) {
+    btn.disabled = true;
+    btn.textContent = "Mi collego…";
+    showJoinError("");
+  }
+  try {
+    const conn = await joinRoom(state.code);
+    if (state.leaving) return conn.close();
+    attach(conn);
+    send({ t: "hello", name: state.name, token: sessionStorage.getItem(tokenKey(state.code)) ?? undefined });
+  } catch (e) {
+    if (firstTime) {
+      btn.disabled = false;
+      btn.textContent = "Entra in griglia";
+      showJoinError(
+        e instanceof RoomNotFoundError
+          ? "Nessuna stanza con questo codice. Controlla lo schermo del PC."
+          : "Non riesco a collegarmi. Telefono e PC sono sulla stessa rete Wi-Fi?",
+      );
+    } else {
+      scheduleReconnect(e instanceof RoomNotFoundError);
+    }
+  }
+}
+
+function attach(conn: Conn) {
+  state.conn = conn;
+  state.lastPong = performance.now();
+  conn.onMessage((raw) => onMessage(raw as ToController));
+  conn.onClose(() => {
+    if (state.conn !== conn) return;
+    state.conn = null;
+    if (state.joined && !state.leaving) scheduleReconnect(false);
+  });
+}
+
+let reconnectTimer: number | undefined;
+
+function scheduleReconnect(screenMissing: boolean) {
+  if (state.leaving) return;
+  $("#conn").hidden = false;
+  $("#conn-msg").textContent = screenMissing
+    ? "Lo schermo non risponde. Tieni aperta la pagina sul PC: appena torna, rientro da solo."
+    : "Mi ricollego allo schermo…";
+  window.clearTimeout(reconnectTimer);
+  reconnectTimer = window.setTimeout(() => connect(false), 1500);
+}
+
+function onMessage(msg: ToController) {
+  if (!msg || typeof msg !== "object") return;
+  switch (msg.t) {
+    case "welcome":
+      state.joined = true;
+      sessionStorage.setItem(tokenKey(state.code), msg.token);
+      state.name = msg.name;
+      document.body.dataset.p = String(msg.p);
+      $("#me").textContent = msg.name;
+      $("#conn").hidden = true;
+      setReady(msg.ready);
+      setPhase(msg.phase);
+      showPad();
+      break;
+    case "error":
+      if (msg.code === "room_full") {
+        state.leaving = true;
+        if (state.joined) {
+          $("#conn").hidden = false;
+          $("#conn-msg").textContent = "La griglia è piena: ci sono già due piloti.";
+        } else {
+          const btn = $<HTMLButtonElement>("#join-btn");
+          btn.disabled = false;
+          btn.textContent = "Entra in griglia";
+          showJoinError("La griglia è piena: ci sono già due piloti.");
+          state.leaving = false;
+        }
+      }
+      break;
+    case "pong": {
+      const now = performance.now();
+      state.lastPong = now;
+      const sample = now - msg.ts;
+      state.rtt = state.rtt === null ? sample : state.rtt * 0.7 + sample * 0.3;
+      $("#ping").textContent = `${Math.round(state.rtt)} ms`;
+      break;
+    }
+    case "ready":
+      setReady(msg.v);
+      break;
+    case "phase":
+      setPhase(msg.phase, msg.n);
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- pad UI
+
+function showPad() {
+  $("#join").hidden = true;
+  $("#pad").hidden = false;
+  updateRotateHint();
+  keepAwake();
+}
+
+function updateRotateHint() {
+  $("#rotate").hidden = $("#pad").hidden;
+}
+
+function setReady(v: boolean) {
+  state.ready = v;
+  const b = $("#ready");
+  b.setAttribute("aria-pressed", String(v));
+  b.textContent = v ? "Pronto ✓" : "Sono pronto";
+}
+
+let goTimer: number | undefined;
+
+function setPhase(phase: Phase, n?: number) {
+  state.phase = phase;
+  const big = $("#big");
+  $("#ready").hidden = phase !== "lobby";
+  window.clearTimeout(goTimer);
+  big.classList.remove("is-go");
+
+  if (phase === "lobby") {
+    $("#phase").textContent = "In griglia";
+    big.hidden = true;
+  } else if (phase === "countdown") {
+    $("#phase").textContent = "Si parte";
+    big.hidden = false;
+    big.textContent = String(n ?? "");
+    vibrate(40);
+  } else {
+    $("#phase").textContent = "In gara";
+    big.hidden = false;
+    big.classList.add("is-go");
+    big.textContent = "Via!";
+    vibrate([60, 40, 120]);
+    goTimer = window.setTimeout(() => (big.hidden = true), 900);
+  }
+}
+
+// ---------------------------------------------------------------- input
+
+function setupPedal(el: HTMLElement, key: "gas" | "brake") {
+  const pointers = new Set<number>();
+  const update = () => {
+    const down = pointers.size > 0;
+    if (down && !state[key]) vibrate(12);
+    state[key] = down;
+    el.classList.toggle("is-down", down);
+  };
+  el.addEventListener("pointerdown", (e) => {
+    el.setPointerCapture(e.pointerId);
+    pointers.add(e.pointerId);
+    update();
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    el.addEventListener(ev, (e) => {
+      pointers.delete(e.pointerId);
+      update();
+    });
+  }
+}
+
+function setupTouchSteer() {
+  const zone = $("#steer-zone");
+  let active: number | null = null;
+  let originX = 0;
+  zone.addEventListener("pointerdown", (e) => {
+    if (state.steerMode !== "touch" || active !== null) return;
+    active = e.pointerId;
+    originX = e.clientX;
+    zone.setPointerCapture(e.pointerId);
+  });
+  zone.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== active) return;
+    const range = Math.max(60, zone.clientWidth * 0.28);
+    state.steer = clamp((e.clientX - originX) / range, -1, 1);
+  });
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== active) return;
+    active = null;
+    if (state.steerMode === "touch") state.steer = 0;
+  };
+  zone.addEventListener("pointerup", end);
+  zone.addEventListener("pointercancel", end);
+  zone.addEventListener("lostpointercapture", end);
+}
+
+// Tilt steering: rotate the phone like a wheel. We read gravity in the
+// device's own frame, so it works the same on iOS and Android (their axis
+// signs differ, but the angle difference from the calibrated centre doesn't).
+function onMotion(e: DeviceMotionEvent) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x === null || g.y === null) return;
+  const angle = (Math.atan2(g.y, g.x) * 180) / Math.PI;
+  state.tiltAngle = angle;
+  if (state.tiltNeutral === null) state.tiltNeutral = angle;
+  if (state.steerMode !== "tilt") return;
+  let d = angle - state.tiltNeutral;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  state.steer = clamp(d / TILT_MAX_DEG, -1, 1);
+}
+
+async function enableTilt(): Promise<boolean> {
+  const DME = DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
+  try {
+    if (typeof DME.requestPermission === "function" && (await DME.requestPermission()) !== "granted") return false;
+  } catch {
+    return false;
+  }
+  if (!window.isSecureContext) return false;
+  window.addEventListener("devicemotion", onMotion);
+  state.tiltNeutral = null; // calibrate on first reading
+  return true;
+}
+
+function setupSteerMode() {
+  const btn = $("#steer-mode");
+  const help = $("#steer-help");
+  btn.addEventListener("click", async () => {
+    if (state.steerMode === "touch") {
+      if (!(await enableTilt())) {
+        help.textContent = "Inclinazione non disponibile su questo telefono";
+        return;
+      }
+      state.steerMode = "tilt";
+      btn.textContent = "Sterzo: inclina";
+      help.textContent = "Ruota il telefono come un volante";
+      $("#center").hidden = false;
+    } else {
+      window.removeEventListener("devicemotion", onMotion);
+      state.steerMode = "touch";
+      state.steer = 0;
+      btn.textContent = "Sterzo: touch";
+      help.textContent = "Trascina a destra e sinistra";
+      $("#center").hidden = true;
+    }
+  });
+  $("#center").addEventListener("click", () => {
+    state.tiltNeutral = state.tiltAngle;
+    vibrate(20);
+  });
+}
+
+function startLoops() {
+  const knob = $("#steer-knob");
+  let last = "";
+  let lastSent = 0;
+  window.setInterval(() => {
+    knob.style.setProperty("--x", state.steer.toFixed(3));
+    if (!state.conn || !state.joined) return;
+    const msg: ToScreen = {
+      t: "input",
+      s: Math.round(state.steer * 100) / 100,
+      g: state.gas ? 1 : 0,
+      b: state.brake ? 1 : 0,
+    };
+    const key = `${msg.s}|${msg.g}|${msg.b}`;
+    const now = performance.now();
+    if (key !== last || now - lastSent > KEEPALIVE_MS) {
+      send(msg);
+      last = key;
+      lastSent = now;
+    }
+  }, SEND_EVERY_MS);
+
+  let tick = 0;
+  window.setInterval(() => {
+    if (!state.conn || !state.joined) return;
+    if (performance.now() - state.lastPong > LOST_AFTER_MS) {
+      state.conn.close(); // triggers reconnect
+      return;
+    }
+    send({ t: "ping", ts: performance.now() });
+    if (++tick % 2 === 0 && state.rtt !== null) send({ t: "rtt", ms: Math.round(state.rtt) });
+  }, PING_EVERY_MS);
+}
+
+// ---------------------------------------------------------------- misc
+
+let wakeLock: WakeLockSentinel | null = null;
+
+async function keepAwake() {
+  try {
+    if (!wakeLock && "wakeLock" in navigator) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => (wakeLock = null));
+    }
+  } catch {
+    /* not available on plain http or older browsers */
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.joined) keepAwake();
+});
+
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+$("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
+$("#leave").addEventListener("click", () => {
+  state.leaving = true;
+  state.conn?.close();
+  const url = new URL(location.href);
+  url.searchParams.delete("room");
+  location.href = url.toString();
+});
+
+setupJoin();
+setupPedal($("#gas"), "gas");
+setupPedal($("#brake"), "brake");
+setupTouchSteer();
+setupSteerMode();
+startLoops();

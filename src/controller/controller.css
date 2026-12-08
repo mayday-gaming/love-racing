@@ -1,0 +1,306 @@
+body.controller {
+  --c: var(--line);
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.controller[data-p="0"] {
+  --c: var(--p1);
+}
+body.controller[data-p="1"] {
+  --c: var(--p2);
+}
+
+/* ---------- join ---------- */
+
+.join {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2rem;
+  padding: 2rem 1.5rem calc(2rem + env(safe-area-inset-bottom));
+}
+
+.join-brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  font: 400 2.3rem/1 var(--display);
+}
+
+.join-brand svg {
+  width: 0.78em;
+  height: 0.7em;
+  margin: 0 0.04em 0 0.06em;
+  fill: var(--p1);
+}
+
+.join-form {
+  width: min(100%, 360px);
+  display: grid;
+  gap: 1rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.field input {
+  font: 500 1.25rem/1.2 var(--body);
+  color: var(--line);
+  background: var(--asphalt-2);
+  border: 2px solid var(--asphalt-3);
+  border-radius: 14px;
+  padding: 0.8rem 1rem;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#code {
+  font: 400 1.8rem/1 var(--display);
+  letter-spacing: 0.25em;
+  color: var(--sun);
+  text-transform: uppercase;
+}
+
+.room-line {
+  margin: 0;
+  color: var(--muted);
+}
+
+.room-line strong {
+  font: 400 1.6rem/1 var(--display);
+  color: var(--sun);
+  margin-left: 0.3rem;
+  letter-spacing: 0.1em;
+}
+
+.quick-names {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.chip {
+  font: 500 1rem/1 var(--body);
+  color: var(--line);
+  background: transparent;
+  border: 2px solid var(--asphalt-3);
+  border-radius: 999px;
+  padding: 0.55rem 1rem;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--line);
+}
+
+.join-error {
+  margin: 0;
+  min-height: 1.4em;
+  color: var(--danger);
+}
+
+.btn-big {
+  font-size: 1.15rem;
+  padding: 1rem;
+  background: var(--sun);
+}
+
+.btn[disabled] {
+  opacity: 0.6;
+}
+
+/* ---------- pad ---------- */
+
+.pad {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  padding: max(0.6rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(0.8rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  gap: 0.8rem 1.2rem;
+  touch-action: none;
+}
+
+.pad-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.95rem;
+}
+
+.me {
+  font: 400 1.2rem/1 var(--display);
+  color: var(--c);
+}
+
+.phase {
+  color: var(--muted);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad-ping {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.pill {
+  font: 500 0.9rem/1 var(--body);
+  color: var(--line);
+  background: var(--asphalt-2);
+  border: 0;
+  border-radius: 999px;
+  padding: 0.6rem 0.9rem;
+}
+
+.pill-ready {
+  background: var(--c);
+  color: var(--asphalt);
+  font-weight: 700;
+}
+
+.pill-ready[aria-pressed="true"] {
+  background: transparent;
+  color: var(--c);
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+
+/* steering */
+
+.steer-zone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  background: var(--asphalt-2);
+  touch-action: none;
+  container-type: inline-size;
+}
+
+/* A dashed lane line the knob slides along. */
+.steer-track {
+  position: relative;
+  width: 78%;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: repeating-linear-gradient(90deg, rgba(246, 239, 230, 0.55) 0 14px, transparent 14px 26px);
+}
+
+.steer-knob {
+  --x: 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4.4rem;
+  height: 4.4rem;
+  margin: -2.2rem 0 0 -2.2rem;
+  border-radius: 50%;
+  background: var(--c);
+  transform: translateX(calc(var(--x) * 36cqw));
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.35);
+}
+
+.steer-help {
+  position: absolute;
+  bottom: 0.8rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* pedals */
+
+.pedals {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 1rem;
+}
+
+.pedal-btn {
+  font: 400 1.4rem/1 var(--display);
+  border: 0;
+  border-radius: 24px;
+  color: var(--line);
+  touch-action: none;
+  transition: transform 50ms, filter 50ms;
+}
+
+.pedal-btn.brake {
+  background: #4a2f45;
+  color: #ffb3a0;
+}
+
+.pedal-btn.gas {
+  background: var(--c);
+  color: var(--asphalt);
+}
+
+.pedal-btn.is-down {
+  transform: scale(0.96);
+  filter: brightness(1.25);
+}
+
+/* countdown / go */
+
+.big {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 400 34vh/1 var(--display);
+  color: var(--sun);
+  background: rgba(20, 17, 34, 0.7);
+  pointer-events: none;
+}
+
+.big.is-go {
+  color: #43e07d;
+  font-size: 22vh;
+}
+
+/* ---------- overlays ---------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.2rem;
+  padding: 2rem;
+  text-align: center;
+  background: var(--asphalt);
+  z-index: 10;
+}
+
+.overlay p {
+  margin: 0;
+  max-width: 30ch;
+}
+
+.rotate svg {
+  width: 5rem;
+  color: var(--c);
+}
+
+/* Show the "rotate" hint only while playing in portrait. */
+@media (orientation: landscape) {
+  .rotate {
+    display: none !important;
+  }
+}
