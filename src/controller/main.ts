@@ -9,6 +9,7 @@ import {
   cleanName,
   isValidCode,
   normalizeCode,
+  BOT_NAME,
   type Phase,
   type ToController,
   type ToScreen,
@@ -35,6 +36,7 @@ const state = {
   leaving: false,
   phase: "lobby" as Phase,
   ready: false,
+  humans: 1,
   steer: 0,
   gas: false,
   brake: false,
@@ -205,6 +207,16 @@ function onMessage(msg: ToController) {
     case "phase":
       setPhase(msg.phase, msg.n);
       break;
+    case "lobby":
+      state.humans = msg.humans;
+      setReady(state.ready);
+      break;
+    case "hud":
+      $("#phase").textContent = `${msg.place}° · Giro ${msg.lap}/${msg.laps}`;
+      break;
+    case "result":
+      showResult(msg.place, msg.time, msg.vsBot);
+      break;
   }
 }
 
@@ -225,7 +237,7 @@ function setReady(v: boolean) {
   state.ready = v;
   const b = $("#ready");
   b.setAttribute("aria-pressed", String(v));
-  b.textContent = v ? "Pronto ✓" : "Sono pronto";
+  b.textContent = v ? "Pronto ✓" : state.humans <= 1 ? `Sfida ${BOT_NAME}` : "Sono pronto";
 }
 
 let goTimer: number | undefined;
@@ -237,8 +249,13 @@ function setPhase(phase: Phase, n?: number) {
   window.clearTimeout(goTimer);
   big.classList.remove("is-go");
 
+  if (phase !== "results") $("#result").hidden = true;
+
   if (phase === "lobby") {
     $("#phase").textContent = "In griglia";
+    big.hidden = true;
+  } else if (phase === "results") {
+    $("#phase").textContent = "Arrivati";
     big.hidden = true;
   } else if (phase === "countdown") {
     $("#phase").textContent = "Si parte";
@@ -253,6 +270,19 @@ function setPhase(phase: Phase, n?: number) {
     vibrate([60, 40, 120]);
     goTimer = window.setTimeout(() => (big.hidden = true), 900);
   }
+}
+
+function showResult(place: number, time: string, vsBot: boolean) {
+  const won = place === 1;
+  $("#result-place").textContent = won ? "1° posto!" : `${place}° posto`;
+  const who = vsBot ? BOT_NAME : "l'altro pilota";
+  $("#result-detail").textContent = won
+    ? `Tempo ${time}. Hai battuto ${who}.`
+    : time === "—"
+      ? `Non hai finito in tempo. Ha vinto ${who}.`
+      : `Tempo ${time}. Ha vinto ${who}.`;
+  $("#result").hidden = false;
+  vibrate(won ? [80, 60, 80, 60, 200] : 120);
 }
 
 // ---------------------------------------------------------------- input
@@ -416,6 +446,7 @@ document.addEventListener("visibilitychange", () => {
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
+$("#rematch").addEventListener("click", () => send({ t: "rematch" }));
 $("#leave").addEventListener("click", () => {
   state.leaving = true;
   state.conn?.close();

@@ -304,3 +304,33 @@ body.controller[data-p="1"] {
     display: none !important;
   }
 }
+
+/* results */
+
+.result {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.8rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: var(--asphalt);
+  z-index: 5;
+}
+
+.result-place {
+  margin: 0;
+  font: 400 clamp(48px, 18vh, 120px) / 1 var(--display);
+  color: var(--c);
+}
+
+.result-detail {
+  margin: 0 0 0.8rem;
+  color: var(--muted);
+}
+
+.result .btn-big {
+  min-width: 14rem;
+}
