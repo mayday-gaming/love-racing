@@ -44,7 +44,7 @@ export function botInput(
 
   // Corner speed: the sharper the next 30 m, the slower we want to be.
   const sharp = Math.abs(track.turnAhead(k.s + speed * 0.4, 30));
-  const cornerSpeed = 27 - Math.min(1, sharp / 1.4) * 13;
+  const cornerSpeed = 34 - Math.min(1, sharp / 1.4) * 17;
   const tooFast = speed > cornerSpeed + 2;
 
   // Rubber band: up to ±8% depending on the gap to the human leader.

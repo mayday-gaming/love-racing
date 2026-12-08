@@ -170,3 +170,13 @@
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+.fps {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 50%;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(29, 26, 46, 0.7);
+  font: 500 0.8rem/1 var(--body);
+}

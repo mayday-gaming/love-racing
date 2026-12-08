@@ -39,13 +39,17 @@ export class Game {
   private last = performance.now();
   private finished = false;
   private hudLayer: HTMLElement;
+  private fpsEl: HTMLElement | null = null;
+  private fps = 60;
 
   constructor(private opts: GameOptions) {
     const track = new Track(HEART_LAKE);
     this.race = new Race(track, opts.participants, opts.laps ?? 3);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    // split-screen renders the scene twice: keep the pixel count reasonable
+    const humans = opts.participants.filter((p) => !p.bot).length;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, humans > 1 ? 1 : 1.25));
     this.renderer.setScissorTest(true);
     this.renderer.domElement.className = "game-canvas";
     opts.container.append(this.renderer.domElement);
@@ -69,6 +73,12 @@ export class Game {
     const followed = this.race.racers.filter((r) => !r.bot);
     for (const r of followed.length ? followed : this.race.racers.slice(0, 1)) {
       this.views.push(this.makeView(r));
+    }
+
+    if (new URLSearchParams(location.search).has("debug")) {
+      this.fpsEl = document.createElement("div");
+      this.fpsEl.className = "fps";
+      this.hudLayer.append(this.fpsEl);
     }
 
     window.addEventListener("resize", this.resize);
@@ -127,14 +137,14 @@ export class Game {
     const fx = Math.cos(k.h);
     const fz = Math.sin(k.h);
     const speed = Math.max(0, k.speed);
-    const back = 7 + speed * 0.08;
-    const target = new THREE.Vector3(k.x - fx * back, 3.1 + speed * 0.02, k.z - fz * back);
-    const look = new THREE.Vector3(k.x + fx * 5, 1.1, k.z + fz * 5);
+    const back = 5.6 + speed * 0.045;
+    const target = new THREE.Vector3(k.x - fx * back, 2.3 + speed * 0.012, k.z - fz * back);
+    const look = new THREE.Vector3(k.x + fx * 6, 1.0, k.z + fz * 6);
     v.camPos.lerp(target, snap);
     v.camLook.lerp(look, snap);
     v.camera.position.copy(v.camPos);
     v.camera.lookAt(v.camLook);
-    const fov = 62 + speed * 0.35;
+    const fov = 60 + speed * 0.55;
     if (Math.abs(v.camera.fov - fov) > 0.1) {
       v.camera.fov += (fov - v.camera.fov) * snap;
       v.camera.updateProjectionMatrix();
@@ -154,8 +164,12 @@ export class Game {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
+    if (this.fpsEl && dt > 0) {
+      this.fps += (1 / dt - this.fps) * 0.05;
+      this.fpsEl.textContent = `${Math.round(this.fps)} fps`;
+    }
 
     this.race.update(dt, this.opts.input);
 

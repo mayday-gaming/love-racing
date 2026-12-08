@@ -35,16 +35,16 @@ export interface KartState {
 }
 
 export const KART = {
-  maxSpeed: 27, // ~97 km/h
-  offRoadMax: 12,
+  maxSpeed: 34, // ~122 km/h
+  offRoadMax: 14,
   reverseMax: 7,
-  accel: 15,
-  brake: 30,
+  accel: 22,
+  brake: 38,
   reverseAccel: 9,
   drag: 0.35,
   rolling: 2.2,
   offRoadDrag: 2.8,
-  turnRate: 2.4, // rad/s at full lock and moderate speed
+  turnRate: 2.6, // rad/s at full lock and moderate speed
   grip: 7, // how fast velocity aligns with heading
   radius: 1.25,
 };

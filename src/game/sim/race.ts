@@ -91,7 +91,8 @@ export class Race {
   /** Advance the simulation by dt seconds using fixed sub-steps. */
   update(dt: number, inputs: (id: number) => KartInput) {
     if (!this.running || this.done) return;
-    this.acc += Math.min(dt, 0.1);
+    // cap only very long pauses (tab in background); slow PCs still run in real time
+    this.acc += Math.min(dt, 0.25);
     while (this.acc >= STEP) {
       this.acc -= STEP;
       this.tick(inputs);
