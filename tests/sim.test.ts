@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { HEART_LAKE, Track } from "../src/game/sim/track.ts";
 import { Race, STEP } from "../src/game/sim/race.ts";
+import { defaultLook } from "../src/shared/look.ts";
 
 const track = new Track(HEART_LAKE);
 
@@ -33,8 +34,8 @@ test("track is a sensible closed loop", () => {
 
 test("two bots finish three laps in a reasonable time", () => {
   const race = new Race(track, [
-    { id: 0, name: "A", color: "#f00", bot: true },
-    { id: 1, name: "B", color: "#0f0", bot: true },
+    { id: 0, name: "A", color: "#f00", bot: true, look: defaultLook(0) },
+    { id: 1, name: "B", color: "#0f0", bot: true, look: defaultLook(1) },
   ]);
   race.start();
   const path: [number, number][] = [];
@@ -59,7 +60,7 @@ test("two bots finish three laps in a reasonable time", () => {
 });
 
 test("a human holding gas and steering straight hits the hedge but never escapes the world", () => {
-  const race = new Race(track, [{ id: 0, name: "H", color: "#f00", bot: false }]);
+  const race = new Race(track, [{ id: 0, name: "H", color: "#f00", bot: false, look: defaultLook(0) }]);
   race.start();
   for (let i = 0; i < 120 * 40; i++) race.update(STEP, () => ({ steer: 0, gas: true, brake: false }));
   const k = race.racers[0].kart;

@@ -62,8 +62,8 @@ export class Game {
     this.scene.add(buildWorld(track));
 
     for (const r of this.race.racers) {
-      const mesh = buildKart(r.color, r.name);
-      mesh.update(r.kart);
+      const mesh = buildKart(r.look, r.name, r.color);
+      mesh.update(r.kart, 0, "grid");
       mesh.tag.layers.set(1 + r.id);
       this.scene.add(mesh.root);
       this.karts.set(r.id, mesh);
@@ -184,7 +184,11 @@ export class Game {
       else this.banner(v, `Giro ${e.lap}`);
     }
 
-    for (const r of this.race.racers) this.karts.get(r.id)!.update(r.kart);
+    const t = now / 1000;
+    for (const r of this.race.racers) {
+      const mood = !this.race.running ? "grid" : r.finishTime !== null ? "finish" : "race";
+      this.karts.get(r.id)!.update(r.kart, t, mood);
+    }
 
     const w = this.opts.container.clientWidth;
     const h = this.opts.container.clientHeight;

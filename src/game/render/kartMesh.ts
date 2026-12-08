@@ -1,13 +1,18 @@
-// A small low-poly kart built from primitives, facing +x.
+// Kart + chibi driver, facing +x, with simple procedural animation.
 
 import * as THREE from "three";
 import type { KartState } from "../sim/kart";
+import type { Look } from "../../shared/look";
+import { buildDriver, toon, type Driver } from "./driver";
+
+export type Mood = "grid" | "race" | "finish";
 
 export interface KartMesh {
   root: THREE.Group;
   /** floating name above the kart (hidden in its own driver's view) */
   tag: THREE.Sprite;
-  update(k: KartState): void;
+  driver: Driver;
+  update(k: KartState, t: number, mood: Mood): void;
 }
 
 function nameTag(name: string, color: string): THREE.Sprite {
@@ -29,72 +34,92 @@ function nameTag(name: string, color: string): THREE.Sprite {
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
   sprite.scale.set(4, 1, 1);
-  sprite.position.y = 3.3;
+  sprite.position.y = 3.6;
   sprite.renderOrder = 10;
   return sprite;
 }
 
-export function buildKart(color: string, name: string): KartMesh {
+export function buildKart(look: Look, name: string, tagColor: string): KartMesh {
   const root = new THREE.Group();
-  const body = new THREE.Group(); // leans with steering
+  const body = new THREE.Group(); // leans and bounces
   root.add(body);
-  const mat = (c: string) => new THREE.MeshLambertMaterial({ color: c });
-  const paint = mat(color);
-  const dark = mat("#2a2638");
-  const cream = mat("#f6efe6");
+  const paint = toon(look.kart);
+  const dark = toon("#2a2638");
+  const cream = toon("#f6efe6");
 
   // blob shadow
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1.5, 20),
-    new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.28, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.25, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(1.35, 0.85, 1);
   shadow.position.y = 0.07;
   root.add(shadow);
 
-  // chassis
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 1.4), dark);
-  floor.position.y = 0.35;
+  // chassis: low floor, rounded tub, nose, side pods
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.18, 1.3), dark);
+  floor.position.y = 0.32;
   body.add(floor);
-  const tub = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.2), paint);
-  tub.position.set(-0.15, 0.68, 0);
+  const tub = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.2, 6, 16), paint);
+  tub.rotation.z = Math.PI / 2;
+  tub.scale.set(0.75, 1, 1.25);
+  tub.position.set(0.1, 0.58, 0);
   body.add(tub);
-  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.55, 1.1, 4, 1), paint);
-  nose.rotation.z = -Math.PI / 2;
-  nose.rotation.x = Math.PI / 4;
-  nose.position.set(1.05, 0.55, 0);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), paint);
+  nose.scale.set(1.2, 0.6, 1.3);
+  nose.position.set(1.1, 0.48, 0);
   body.add(nose);
-  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 1.7), cream);
-  bumper.position.set(1.55, 0.4, 0);
+  const bumper = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 1.4, 4, 10), cream);
+  bumper.rotation.x = Math.PI / 2;
+  bumper.position.set(1.5, 0.38, 0);
   body.add(bumper);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 1.7), paint);
-  wing.position.set(-1.25, 1.25, 0);
+  for (const side of [-1, 1]) {
+    const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.7, 4, 10), paint);
+    pod.rotation.z = Math.PI / 2;
+    pod.position.set(-0.15, 0.45, side * 0.72);
+    body.add(pod);
+  }
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.55, 0.7), dark);
+  seat.position.set(-0.78, 0.9, 0);
+  body.add(seat);
+
+  // a little white heart on the nose
+  const heartMat = toon("#ffffff");
+  for (const side of [-1, 1]) {
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), heartMat);
+    lobe.position.set(1.2, 0.76, side * 0.07);
+    body.add(lobe);
+  }
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.16, 10), heartMat);
+  tip.rotation.z = Math.PI;
+  tip.position.set(1.2, 0.66, 0);
+  body.add(tip);
+
+  // rear wing
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 1.6), paint);
+  wing.position.set(-1.22, 1.15, 0);
   body.add(wing);
-  for (const side of [-0.6, 0.6]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.08), dark);
-    strut.position.set(-1.2, 1.0, side);
+  for (const side of [-0.55, 0.55]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.07), dark);
+    strut.position.set(-1.18, 0.92, side);
     body.add(strut);
   }
 
-  // driver
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.7, 10), cream);
-  torso.position.set(-0.35, 1.2, 0);
-  body.add(torso);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), paint);
-  helmet.position.set(-0.3, 1.75, 0);
-  body.add(helmet);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8, -0.9, 1.8, 1.0, 0.8), dark);
-  visor.position.set(-0.26, 1.75, 0);
-  body.add(visor);
-  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 6, 14), dark);
-  wheelRing.position.set(0.15, 1.15, 0);
+  // steering wheel
+  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 14), dark);
+  wheelRing.position.set(0.2, 1.0, 0);
   wheelRing.rotation.y = Math.PI / 2;
-  wheelRing.rotation.x = 0.5;
   body.add(wheelRing);
 
+  // driver in the seat
+  const driver = buildDriver(look);
+  driver.root.position.set(-0.42, 0.5, 0);
+  driver.root.scale.setScalar(0.95);
+  body.add(driver.root);
+
   // wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.42, 14);
+  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.42, 16);
   wheelGeo.rotateX(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.44, 8);
   hubGeo.rotateX(Math.PI / 2);
@@ -116,20 +141,63 @@ export function buildKart(color: string, name: string): KartMesh {
     if (x > 0) front.push(pivot);
   }
 
-  const tag = nameTag(name, color);
+  const tag = nameTag(name, tagColor);
   root.add(tag);
+
+  const phase = Math.random() * 10;
 
   return {
     root,
     tag,
-    update(k: KartState) {
+    driver,
+    update(k, t, mood) {
+      const speed = Math.abs(k.speed);
       root.position.set(k.x, 0, k.z);
       root.rotation.y = -k.h;
-      body.rotation.x = -k.steerVis * 0.06 * Math.min(1, Math.abs(k.speed) / 10) - k.drift * 0.05;
-      body.rotation.y = -k.drift * 0.12;
+
+      // body: lean out of turns, bounce off-road, tiny engine shake
+      body.rotation.x = -k.steerVis * 0.07 * Math.min(1, speed / 10) - k.drift * 0.06;
+      body.rotation.y = -k.drift * 0.14;
+      const bump = k.offRoad
+        ? Math.sin(k.wheelSpin * 3) * 0.05
+        : Math.sin(t * 40 + phase) * (mood === "grid" ? 0.012 : 0.008 * Math.min(1, speed / 10));
+      body.position.y = bump;
+
       for (const w of wheels) w.rotation.z = -k.wheelSpin;
       for (const f of front) f.rotation.y = -k.steerVis * 0.45;
-      body.position.y = k.offRoad ? Math.sin(k.wheelSpin * 3) * 0.03 : 0;
+
+      const d = driver;
+      const steer = k.steerVis;
+      if (mood === "finish") {
+        // celebrate: arms up, head bobbing, bounce in the seat
+        const b = Math.sin(t * 9 + phase);
+        d.armL.rotation.set(-0.5, 0, 2.3 + b * 0.3);
+        d.armR.rotation.set(0.5, 0, 2.3 - b * 0.3);
+        d.head.rotation.set(b * 0.25, 0, 0.1);
+        d.torso.position.y = Math.abs(b) * 0.12;
+        d.torso.rotation.x = 0;
+      } else if (mood === "grid") {
+        // waiting on the grid: look around, wave now and then
+        const waving = Math.sin(t * 0.9 + phase) > 0.6;
+        d.armR.rotation.set(waving ? 0.5 + Math.sin(t * 14) * 0.35 : 0, 0, waving ? 2.4 : 0);
+        d.armL.rotation.set(0, 0, 0);
+        d.head.rotation.set(Math.sin(t * 0.7 + phase) * 0.12, Math.sin(t * 0.5 + phase) * 0.5, 0);
+        d.torso.position.y = Math.sin(t * 2.2 + phase) * 0.02;
+        d.torso.rotation.x = 0;
+      } else {
+        // racing: lean into the corner, hands turn the wheel, head looks into the turn
+        d.armL.rotation.set(steer * 0.35, 0, 0);
+        d.armR.rotation.set(steer * 0.35, 0, 0);
+        d.torso.rotation.x = steer * 0.18;
+        d.head.rotation.set(steer * 0.15, -steer * 0.35, 0);
+        d.torso.position.y = bump * 0.5;
+      }
+      wheelRing.rotation.x = mood === "race" ? steer * 0.8 : 0;
+
+      if (d.wings) {
+        const flap = Math.sin(t * (mood === "race" ? 18 : 6) + phase) * 0.35;
+        d.wings.children.forEach((w) => (w.rotation.x = flap * (w.userData.side as number)));
+      }
     },
   };
 }

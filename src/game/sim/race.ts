@@ -3,12 +3,14 @@
 import { botInput, createBot, type BotBrain } from "./bot";
 import { collideKarts, createKart, NO_INPUT, stepKart, type KartInput, type KartState } from "./kart";
 import type { Track } from "./track";
+import type { Look } from "../../shared/look";
 
 export interface Participant {
   id: number;
   name: string;
   color: string;
   bot: boolean;
+  look: Look;
 }
 
 export interface Racer extends Participant {
