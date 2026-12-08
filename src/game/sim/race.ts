@@ -1,0 +1,168 @@
+// Race rules: grid, laps, standings, finish. Pure logic, rendered elsewhere.
+
+import { botInput, createBot, type BotBrain } from "./bot";
+import { collideKarts, createKart, NO_INPUT, stepKart, type KartInput, type KartState } from "./kart";
+import type { Track } from "./track";
+
+export interface Participant {
+  id: number;
+  name: string;
+  color: string;
+  bot: boolean;
+}
+
+export interface Racer extends Participant {
+  kart: KartState;
+  brain: BotBrain | null;
+  /** number of times the start line was crossed forwards (1 = on lap 1) */
+  lap: number;
+  finishTime: number | null;
+  /** lap times in seconds */
+  laps: number[];
+  lapStart: number;
+}
+
+export interface Result {
+  id: number;
+  name: string;
+  bot: boolean;
+  place: number;
+  time: number | null;
+  best: number | null;
+}
+
+export const STEP = 1 / 120;
+/** after the first kart finishes, the others get this long */
+export const FINISH_GRACE = 30;
+
+export class Race {
+  readonly racers: Racer[];
+  time = 0;
+  running = false;
+  done = false;
+  private acc = 0;
+  private firstFinish: number | null = null;
+  /** events since last drain, for sounds/UI */
+  events: { type: "lap" | "finish"; id: number; lap?: number }[] = [];
+
+  constructor(readonly track: Track, participants: Participant[], readonly totalLaps = 3) {
+    this.racers = participants.map((p, i) => {
+      // grid: two staggered slots behind the line
+      const s = track.length - 9 - i * 7;
+      const lateral = i % 2 === 0 ? -3.2 : 3.2;
+      return {
+        ...p,
+        kart: createKart(track, s, lateral),
+        brain: p.bot ? createBot() : null,
+        lap: 0,
+        finishTime: null,
+        laps: [],
+        lapStart: 0,
+      };
+    });
+  }
+
+  start() {
+    this.running = true;
+  }
+
+  distance(r: Racer): number {
+    return (r.lap - 1) * this.track.length + r.kart.s;
+  }
+
+  displayLap(r: Racer): number {
+    return Math.max(1, Math.min(this.totalLaps, r.lap));
+  }
+
+  /** Current standings, leader first. */
+  standings(): Racer[] {
+    return [...this.racers].sort((a, b) => {
+      if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
+      if (a.finishTime !== null) return -1;
+      if (b.finishTime !== null) return 1;
+      return this.distance(b) - this.distance(a);
+    });
+  }
+
+  place(r: Racer): number {
+    return this.standings().indexOf(r) + 1;
+  }
+
+  /** Advance the simulation by dt seconds using fixed sub-steps. */
+  update(dt: number, inputs: (id: number) => KartInput) {
+    if (!this.running || this.done) return;
+    this.acc += Math.min(dt, 0.1);
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      this.tick(inputs);
+    }
+  }
+
+  private tick(inputs: (id: number) => KartInput) {
+    this.time += STEP;
+    const L = this.track.length;
+    const humans = this.racers.filter((r) => !r.bot && r.finishTime === null);
+    const leaderHuman = humans.length ? Math.max(...humans.map((r) => this.distance(r))) : null;
+
+    for (const r of this.racers) {
+      let input: KartInput;
+      if (r.finishTime !== null) {
+        // cool-down lap on autopilot
+        r.brain ??= createBot(0.55);
+        input = botInput(r.brain, r.kart, this.track, 0, null, this.time);
+        r.kart.power = 0.55;
+      } else if (r.brain) {
+        input = botInput(r.brain, r.kart, this.track, this.distance(r), leaderHuman, this.time);
+      } else {
+        input = inputs(r.id) ?? NO_INPUT;
+      }
+
+      const prevS = r.kart.s;
+      stepKart(r.kart, input, this.track, STEP);
+      const s = r.kart.s;
+
+      if (prevS > L * 0.75 && s < L * 0.25) {
+        r.lap += 1;
+        if (r.lap >= 2 && r.finishTime === null) {
+          r.laps.push(this.time - r.lapStart);
+          this.events.push({ type: "lap", id: r.id, lap: r.lap });
+        }
+        r.lapStart = this.time;
+        if (r.lap > this.totalLaps && r.finishTime === null) {
+          r.finishTime = this.time;
+          this.firstFinish ??= this.time;
+          this.events.push({ type: "finish", id: r.id });
+        }
+      } else if (prevS < L * 0.25 && s > L * 0.75) {
+        r.lap -= 1; // crossed the line backwards
+      }
+    }
+    collideKarts(this.racers.map((r) => r.kart));
+
+    const hasHumans = this.racers.some((r) => !r.bot);
+    const humansLeft = this.racers.some((r) => !r.bot && r.finishTime === null);
+    const allDone = this.racers.every((r) => r.finishTime !== null);
+    const graceOver = this.firstFinish !== null && this.time - this.firstFinish > FINISH_GRACE;
+    if (allDone || (hasHumans && !humansLeft) || graceOver) {
+      this.done = true;
+    }
+  }
+
+  results(): Result[] {
+    return this.standings().map((r, i) => ({
+      id: r.id,
+      name: r.name,
+      bot: r.bot,
+      place: i + 1,
+      time: r.finishTime,
+      best: r.laps.length ? Math.min(...r.laps) : null,
+    }));
+  }
+}
+
+export function formatTime(t: number | null): string {
+  if (t === null) return "—";
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}:${s.toFixed(2).padStart(5, "0")}`;
+}
