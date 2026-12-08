@@ -88,7 +88,7 @@ function setupJoin() {
   });
 
   nameInput.value = localStorage.getItem(NAME_KEY) ?? "";
-  const chips = [...document.querySelectorAll<HTMLButtonElement>(".chip")];
+  const chips = [...document.querySelectorAll<HTMLButtonElement>(".quick-names .chip")];
   const syncChips = () =>
     chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.name === nameInput.value.trim())));
   chips.forEach((c) =>
