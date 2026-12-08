@@ -7,6 +7,8 @@ import { buildKart, type KartMesh } from "./render/kartMesh";
 import { Race, formatTime, type Participant, type Racer, type Result } from "./sim/race";
 import { HEART_LAKE, Track } from "./sim/track";
 import type { KartInput } from "./sim/kart";
+import { Particles, burstConfetti, burstHearts } from "./render/particles";
+import { audio } from "./audio";
 
 interface View {
   racer: Racer;
@@ -40,6 +42,8 @@ export class Game {
   private finished = false;
   private hudLayer: HTMLElement;
   private fpsEl: HTMLElement | null = null;
+  private particles = new Particles();
+  private confettiAt = new Map<number, number>();
   private fps = 60;
 
   constructor(private opts: GameOptions) {
@@ -60,6 +64,7 @@ export class Game {
 
     this.scene.fog = new THREE.Fog(SKY_HORIZON, 120, 520);
     this.scene.add(buildWorld(track));
+    this.scene.add(this.particles.points);
 
     for (const r of this.race.racers) {
       const mesh = buildKart(r.look, r.name, r.color);
@@ -158,6 +163,9 @@ export class Game {
   private banner(v: View, text: string, ms = 1600) {
     v.els.banner.textContent = text;
     v.els.banner.hidden = false;
+    v.els.banner.classList.remove("pop");
+    void v.els.banner.offsetWidth; // restart the animation
+    v.els.banner.classList.add("pop");
     v.bannerUntil = performance.now() + ms;
   }
 
@@ -177,6 +185,14 @@ export class Game {
       const r = this.race.racers.find((x) => x.id === e.id)!;
       const place = this.race.place(r);
       this.opts.onEvent?.({ ...e, place });
+      if (e.type === "finish") {
+        burstConfetti(this.particles, r.kart.x, r.kart.z);
+        this.confettiAt.set(r.id, now + 900);
+        if (!r.bot) audio.finish(place === 1);
+      } else {
+        burstHearts(this.particles, r.kart.x, r.kart.z, r.color);
+        if (!r.bot) audio.lap(e.lap === this.race.totalLaps);
+      }
       const v = this.views.find((x) => x.racer.id === e.id);
       if (!v) continue;
       if (e.type === "finish") this.banner(v, `Arrivato! ${ordinal(place)}`, 60000);
@@ -185,10 +201,18 @@ export class Game {
     }
 
     const t = now / 1000;
+    let squeal = 0;
     for (const r of this.race.racers) {
       const mood = !this.race.running ? "grid" : r.finishTime !== null ? "finish" : "race";
       this.karts.get(r.id)!.update(r.kart, t, mood);
+      this.effects(r, dt, now);
+      const k = r.kart;
+      const inp = r.bot ? { gas: this.race.running } : this.opts.input(r.id);
+      audio.engine(r.id, k.speed, !!inp.gas && this.race.running, r.bot ? 0.45 : 1);
+      if (!r.bot && !k.offRoad && Math.abs(k.speed) > 10) squeal = Math.max(squeal, (Math.abs(k.drift) - 0.35) * 2);
     }
+    audio.drift(this.race.done ? 0 : Math.max(0, squeal));
+    this.particles.update(dt);
 
     const w = this.opts.container.clientWidth;
     const h = this.opts.container.clientHeight;
@@ -201,10 +225,19 @@ export class Game {
       const y = h - (i + 1) * vh;
       this.renderer.setViewport(0, y, w, vh);
       this.renderer.setScissor(0, y, w, vh);
+      this.particles.setViewportHeight(vh * this.renderer.getPixelRatio());
       this.renderer.render(this.scene, v.camera);
 
       const r = v.racer;
-      v.els.place.textContent = ordinal(this.race.place(r));
+      const placeText = ordinal(this.race.place(r));
+      if (v.els.place.textContent !== placeText) {
+        if (v.els.place.textContent) {
+          v.els.place.classList.remove("bump");
+          void v.els.place.offsetWidth;
+          v.els.place.classList.add("bump");
+        }
+        v.els.place.textContent = placeText;
+      }
       v.els.lap.textContent = `Giro ${this.race.displayLap(r)}/${this.race.totalLaps}`;
       v.els.speed.textContent = `${Math.round(Math.max(0, r.kart.speed) * 3.6)} km/h`;
       v.els.time.textContent = formatTime(r.finishTime ?? this.race.time);
@@ -213,11 +246,45 @@ export class Game {
 
     if (this.race.done && !this.finished) {
       this.finished = true;
+      audio.quietCars();
       setTimeout(() => this.opts.onFinish(this.race.results()), 1200);
     }
   };
 
+  /** Smoke, sparks and dust behind a kart; confetti fountain after finishing. */
+  private effects(r: Racer, dt: number, now: number) {
+    const k = r.kart;
+    if (!this.race.running) return;
+    const fx = Math.cos(k.h);
+    const fz = Math.sin(k.h);
+    const speed = Math.abs(k.speed);
+    const rate = Math.min(1, dt * 60);
+    for (const side of [-1, 1]) {
+      const x = k.x - fx * 1.0 - fz * side * 0.9;
+      const z = k.z - fz * 1.0 + fx * side * 0.9;
+      if (k.offRoad && speed > 4 && Math.random() < 0.5 * rate) {
+        this.particles.emit({ x, y: 0.3, z, vx: -k.vx * 0.1, vy: 1.2 + Math.random(), vz: -k.vz * 0.1,
+          color: Math.random() < 0.5 ? "#9c8a5c" : "#6f9a4f", size: 0.7, grow: 1.4, life: 0.7, gravity: 2, drag: 2 });
+      } else if (Math.abs(k.drift) > 0.35 && speed > 9) {
+        if (Math.random() < 0.6 * rate) {
+          this.particles.emit({ x, y: 0.25, z, vy: 0.8, color: "#e9e2f5", size: 0.8, grow: 2.2, life: 0.8, drag: 2 });
+        }
+        if (Math.abs(k.drift) > 0.6 && Math.random() < 0.8 * rate) {
+          this.particles.emit({ x, y: 0.2, z, vx: (Math.random() - 0.5) * 4 - k.vx * 0.15, vy: 2 + Math.random() * 2,
+            vz: (Math.random() - 0.5) * 4 - k.vz * 0.15, color: r.color, size: 0.22, life: 0.35, gravity: 9 });
+        }
+      }
+    }
+    const next = this.confettiAt.get(r.id);
+    if (next !== undefined && now > next && r.finishTime !== null && now - next < 6000) {
+      burstHearts(this.particles, k.x, k.z, r.color, 6);
+      this.confettiAt.set(r.id, now + 700);
+    }
+  }
+
   dispose() {
+    audio.quietCars();
+    this.particles.dispose();
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
     this.renderer.dispose();
