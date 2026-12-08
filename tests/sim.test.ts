@@ -66,3 +66,43 @@ test("a human holding gas and steering straight hits the hedge but never escapes
   const k = race.racers[0].kart;
   assert.ok(Math.abs(k.lateral) <= track.limit + 0.01, `lateral ${k.lateral}`);
 });
+
+test("Cupido-style bots pick up and use items, and the race still ends", () => {
+  let seed = 42;
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const race = new Race(
+    track,
+    [
+      { id: 0, name: "A", color: "#f00", bot: true, look: defaultLook(0) },
+      { id: 1, name: "B", color: "#0f0", bot: true, look: defaultLook(1) },
+    ],
+    3,
+    rand,
+  );
+  race.start();
+  const seen = { pickup: 0, use: 0, hit: 0, boostpad: 0, blocked: 0, got: 0 };
+  while (!race.done && race.time < 400) {
+    race.update(STEP, () => ({ steer: 0, gas: false, brake: false }));
+    for (const e of race.items.events.splice(0)) seen[e.type]++;
+  }
+  console.log("item events", seen, "time", race.time.toFixed(1));
+  assert.ok(race.done, "race should end");
+  assert.ok(seen.pickup > 3 && seen.use > 3, "items get picked up and used");
+  assert.ok(seen.boostpad > 0, "turbo pads work");
+  for (const r of race.results()) assert.ok(r.time !== null, `${r.name} finished`);
+});
+
+test("a human can fire an item with the use button", () => {
+  const race = new Race(track, [
+    { id: 0, name: "H", color: "#f00", bot: false, look: defaultLook(0) },
+    { id: 1, name: "C", color: "#0f0", bot: true, look: defaultLook(1) },
+  ]);
+  race.start();
+  const h = race.racers[0];
+  h.item = "heart";
+  let press = true;
+  race.update(STEP * 2, () => ({ steer: 0, gas: true, brake: false, use: press }));
+  press = false;
+  assert.equal(h.item, null);
+  assert.equal(race.items.projectiles.length, 1);
+});

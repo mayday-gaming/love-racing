@@ -7,6 +7,8 @@ export interface KartInput {
   steer: number; // -1..1, positive = right
   gas: boolean;
   brake: boolean;
+  /** use the held item (edge-triggered by the race) */
+  use?: boolean;
 }
 
 export const NO_INPUT: KartInput = { steer: 0, gas: false, brake: false };
@@ -32,6 +34,14 @@ export interface KartState {
   wheelSpin: number;
   /** speed multiplier (bot rubber-banding) */
   power: number;
+  /** seconds left of: spinning out, turbo, shield */
+  spin: number;
+  boost: number;
+  shield: number;
+  /** visual spin angle while spinning out */
+  spinVis: number;
+  /** set by the race each tick when driving through mud */
+  mud: boolean;
 }
 
 export const KART = {
@@ -68,20 +78,41 @@ export function createKart(track: Track, s: number, lateral: number): KartState 
     drift: 0,
     wheelSpin: 0,
     power: 1,
+    spin: 0,
+    boost: 0,
+    shield: 0,
+    spinVis: 0,
+    mud: false,
   };
 }
 
-export function stepKart(k: KartState, input: KartInput, track: Track, dt: number): void {
+export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: number): void {
+  // spinning out: no control, the kart slows down and twirls
+  let input = rawInput;
+  if (k.spin > 0) {
+    k.spin = Math.max(0, k.spin - dt);
+    k.spinVis += dt * (6 + k.spin * 10);
+    input = { steer: 0, gas: false, brake: false };
+  } else if (k.spinVis !== 0) {
+    k.spinVis = 0;
+  }
+  k.boost = Math.max(0, k.boost - dt);
+  k.shield = Math.max(0, k.shield - dt);
+
   const fx = Math.cos(k.h);
   const fz = Math.sin(k.h);
 
   // forward speed from current velocity
   k.speed = k.vx * fx + k.vz * fz;
 
-  const max = (k.offRoad ? KART.offRoadMax : KART.maxSpeed) * k.power;
+  let max = (k.offRoad ? KART.offRoadMax : KART.maxSpeed) * k.power;
+  if (k.mud) max *= 0.5;
+  if (k.boost > 0) max = KART.maxSpeed * 1.4;
 
   // throttle / brake / reverse
-  if (input.gas && !input.brake) {
+  if (k.boost > 0) {
+    k.speed += 40 * dt; // turbo pushes even without gas
+  } else if (input.gas && !input.brake) {
     const headroom = Math.max(0, 1 - k.speed / max);
     k.speed += KART.accel * k.power * (0.35 + 0.65 * headroom) * dt;
   } else if (input.brake) {
@@ -93,7 +124,9 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
   const sign = Math.sign(k.speed);
   k.speed -= k.speed * KART.drag * dt;
   if (!input.gas) k.speed -= sign * Math.min(Math.abs(k.speed), KART.rolling * dt);
-  if (k.offRoad) k.speed -= k.speed * KART.offRoadDrag * dt;
+  if (k.offRoad && k.boost <= 0) k.speed -= k.speed * KART.offRoadDrag * dt;
+  if (k.mud) k.speed -= k.speed * 1.5 * dt;
+  if (k.spin > 0) k.speed -= k.speed * 2.5 * dt;
   if (k.speed > max) k.speed += (max - k.speed) * Math.min(1, 3 * dt);
 
   // steering: needs some speed to turn, and gets a bit less sharp when fast

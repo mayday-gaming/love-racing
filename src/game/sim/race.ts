@@ -4,6 +4,7 @@ import { botInput, createBot, type BotBrain } from "./bot";
 import { collideKarts, createKart, NO_INPUT, stepKart, type KartInput, type KartState } from "./kart";
 import type { Track } from "./track";
 import type { Look } from "../../shared/look";
+import { Items, type Holder, type ItemKind } from "./items";
 
 export interface Participant {
   id: number;
@@ -13,7 +14,7 @@ export interface Participant {
   look: Look;
 }
 
-export interface Racer extends Participant {
+export interface Racer extends Participant, Holder {
   kart: KartState;
   brain: BotBrain | null;
   /** number of times the start line was crossed forwards (1 = on lap 1) */
@@ -22,6 +23,8 @@ export interface Racer extends Participant {
   /** lap times in seconds */
   laps: number[];
   lapStart: number;
+  /** was the use button held last tick (for edge detection) */
+  useHeld: boolean;
 }
 
 export interface Result {
@@ -51,9 +54,11 @@ export class Race {
   private firstFinish: number | null = null;
   /** events since last drain, for sounds/UI */
   events: RaceEvent[] = [];
+  readonly items: Items;
   private lastBump = 0;
 
-  constructor(readonly track: Track, participants: Participant[], readonly totalLaps = 3) {
+  constructor(readonly track: Track, participants: Participant[], readonly totalLaps = 3, rand: () => number = Math.random) {
+    this.items = new Items(track, rand);
     this.racers = participants.map((p, i) => {
       // grid: two staggered slots behind the line
       const s = track.length - 9 - i * 7;
@@ -66,6 +71,11 @@ export class Race {
         finishTime: null,
         laps: [],
         lapStart: 0,
+        item: null as ItemKind | null,
+        rollUntil: 0,
+        petalsUntil: 0,
+        botUseAt: 0,
+        useHeld: false,
       };
     });
   }
@@ -113,6 +123,7 @@ export class Race {
     const humans = this.racers.filter((r) => !r.bot && r.finishTime === null);
     const leaderHuman = humans.length ? Math.max(...humans.map((r) => this.distance(r))) : null;
 
+    const order = this.standings();
     for (const r of this.racers) {
       let input: KartInput;
       if (r.finishTime !== null) {
@@ -124,6 +135,15 @@ export class Race {
         input = botInput(r.brain, r.kart, this.track, this.distance(r), leaderHuman, this.time);
       } else {
         input = inputs(r.id) ?? NO_INPUT;
+      }
+
+      // items: humans press "use", Cupido decides by itself
+      if (r.finishTime === null) {
+        const wants = r.bot
+          ? this.items.botWantsToUse(r, this.racers, order, this.time, this.track.turnAhead(r.kart.s, 40))
+          : !!input.use && !r.useHeld;
+        r.useHeld = !!input.use;
+        if (wants) this.items.use(r, this.racers, order, this.time);
       }
 
       const prevS = r.kart.s;
@@ -146,6 +166,7 @@ export class Race {
         r.lap -= 1; // crossed the line backwards
       }
     }
+    this.items.update(STEP, this.time, this.racers, this.standings());
     for (const [i, j, impact] of collideKarts(this.racers.map((r) => r.kart))) {
       if (impact > 2.5 && this.time - this.lastBump > 1.5) {
         this.lastBump = this.time;
