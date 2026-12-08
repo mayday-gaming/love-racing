@@ -177,31 +177,50 @@ function lapsFromUrl(): number {
   return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 3;
 }
 
-const SOUND_KEY = "love-racing:sound";
+const MUSIC_KEY = "love-racing:music";
+const SFX_KEY = "love-racing:sfx";
 
-/** Browsers need a click before playing audio: a toggle, remembered across visits. */
-function setupSound(phase: string) {
-  const btn = $<HTMLButtonElement>("#sound");
-  const label = btn.querySelector(".sound-label") as HTMLElement;
-  const apply = (on: boolean) => {
-    audio.setEnabled(on);
-    btn.setAttribute("aria-pressed", String(on));
-    label.textContent = on ? "Audio acceso" : "Attiva l'audio";
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-    if (on) audio.play(phase === "race" || phase === "countdown" ? "race" : "lobby");
+/**
+ * Two toggles, music and effects, remembered across visits. Browsers need a
+ * click before any audio, so sound starts at the first click on the page.
+ */
+function setupSound(currentPhase: () => string) {
+  const musicBtn = $<HTMLButtonElement>("#music");
+  const sfxBtn = $<HTMLButtonElement>("#sfx");
+  const startMusic = () => audio.play(["race", "countdown"].includes(currentPhase()) ? "race" : "lobby");
+  const sync = () => {
+    musicBtn.setAttribute("aria-pressed", String(audio.musicOn));
+    sfxBtn.setAttribute("aria-pressed", String(audio.sfxOn));
   };
-  btn.addEventListener("click", () => apply(!audio.enabled));
-  // If audio was on last time, switch it on at the first click or key press.
-  if (localStorage.getItem(SOUND_KEY) !== "off") {
-    const first = (e: Event) => {
-      if ((e.target as Element | null)?.closest?.("#sound")) return; // the toggle handles itself
-      if (!audio.enabled) apply(true);
-      document.removeEventListener("pointerdown", first);
-      document.removeEventListener("keydown", first);
-    };
-    document.addEventListener("pointerdown", first);
-    document.addEventListener("keydown", first);
-  }
+  audio.musicOn = localStorage.getItem(MUSIC_KEY) !== "off";
+  audio.sfxOn = localStorage.getItem(SFX_KEY) !== "off";
+  sync();
+
+  const unlock = () => {
+    if (audio.unlocked) return;
+    audio.unlock();
+    startMusic();
+    document.body.classList.add("audio-ready");
+  };
+  musicBtn.addEventListener("click", () => {
+    unlock();
+    audio.setMusic(!audio.musicOn);
+    localStorage.setItem(MUSIC_KEY, audio.musicOn ? "on" : "off");
+    sync();
+  });
+  sfxBtn.addEventListener("click", () => {
+    unlock();
+    audio.setSfx(!audio.sfxOn);
+    localStorage.setItem(SFX_KEY, audio.sfxOn ? "on" : "off");
+    sync();
+  });
+  const first = () => {
+    unlock();
+    document.removeEventListener("pointerdown", first);
+    document.removeEventListener("keydown", first);
+  };
+  document.addEventListener("pointerdown", first);
+  document.addEventListener("keydown", first);
 }
 
 function showResults(results: Result[]) {
@@ -319,7 +338,7 @@ async function main() {
     Object.assign(window, { loveRacing: { room, game: () => game } });
   }
 
-  setupSound(room.phase);
+  setupSound(() => room.phase);
 
   $("#back").addEventListener("click", () => room.backToLobby());
   $("#rematch").addEventListener("click", () => room.rematch());

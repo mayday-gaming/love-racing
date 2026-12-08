@@ -337,9 +337,9 @@ body.screen {
   }
 }
 
-/* ---------- sound toggle ---------- */
+/* ---------- sound toggles ---------- */
 
-.sound-toggle {
+.sound {
   position: fixed;
   top: 2.2vh;
   right: 2vw;
@@ -347,7 +347,13 @@ body.screen {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.55rem 0.9rem;
+}
+
+.sound-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.85rem;
   border: 0;
   border-radius: 999px;
   background: rgba(40, 35, 64, 0.85);
@@ -357,26 +363,33 @@ body.screen {
 }
 
 .sound-toggle svg {
-  width: 1.3rem;
-  height: 1.3rem;
-}
-
-.sound-toggle[aria-pressed="true"] .mute,
-.sound-toggle[aria-pressed="false"] .waves {
-  display: none;
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 .sound-toggle[aria-pressed="false"] {
-  background: var(--sun);
-  color: var(--asphalt);
+  color: var(--muted);
+  text-decoration: line-through;
+  opacity: 0.75;
 }
 
-/* during the race the toggle shrinks to an icon */
-body:has(.game:not([hidden])) .sound-label {
+.sound-hint {
+  order: -1;
+  color: var(--sun);
+  font-size: 0.85rem;
+}
+
+.audio-ready .sound-hint {
   display: none;
 }
 
-body:has(.game:not([hidden])) .sound-toggle {
+/* during the race the toggles shrink to icons at the bottom */
+body:has(.game:not([hidden])) .sound-label,
+body:has(.game:not([hidden])) .sound-hint {
+  display: none;
+}
+
+body:has(.game:not([hidden])) .sound {
   top: auto;
   bottom: 1.2vh;
   right: 50%;
