@@ -280,7 +280,8 @@ body.screen {
   align-items: center;
   justify-content: center;
   gap: 4vw;
-  background: rgba(20, 17, 34, 0.92);
+  background: rgba(20, 17, 34, 0.55);
+  z-index: 20;
 }
 
 .light {
@@ -300,34 +301,6 @@ body.screen {
 .lights.is-go .light {
   background: #43e07d;
   box-shadow: 0 0 6vw rgba(67, 224, 125, 0.6);
-}
-
-/* ---------- race placeholder ---------- */
-
-.race {
-  position: fixed;
-  left: 4vw;
-  right: 4vw;
-  bottom: 3vh;
-  display: flex;
-  align-items: center;
-  gap: 2rem;
-  padding: 1.2rem 1.6rem;
-  background: var(--asphalt-2);
-  border-radius: 18px;
-}
-
-.race-go {
-  margin: 0;
-  font: 400 2.4rem/1 var(--display);
-  color: #43e07d;
-}
-
-.race-note {
-  margin: 0;
-  flex: 1;
-  color: var(--muted);
-  max-width: 60ch;
 }
 
 /* ---------- fatal error ---------- */

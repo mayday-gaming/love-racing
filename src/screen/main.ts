@@ -2,11 +2,15 @@ import "@fontsource/bungee";
 import "@fontsource-variable/rubik";
 import "../shared/base.css";
 import "./screen.css";
+import "./game.css";
 
 import QRCode from "qrcode";
 import { GameRoom, type PlayerState } from "./room";
 import { hostRoom, netMode, RoomTakenError, type Host } from "../shared/transport";
-import { randomCode, isValidCode } from "../shared/protocol";
+import { randomCode, isValidCode, BOT_NAME } from "../shared/protocol";
+import { Game } from "../game/game";
+import { formatTime, type Result } from "../game/sim/race";
+import { NO_INPUT } from "../game/sim/kart";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -121,11 +125,15 @@ function renderSlot(el: HTMLElement, pl: PlayerState | null, index: number) {
 }
 
 function hintFor(room: GameRoom): string {
-  const present = room.players.filter((pl) => pl?.conn);
-  if (room.phase === "race") return "";
+  const present = room.humans;
+  if (room.phase === "race" || room.phase === "results") return "";
   if (room.phase === "countdown") return "Si parte…";
-  if (present.length === 0) return "Servono due piloti: inquadrate il QR, ognuno col suo telefono.";
-  if (present.length === 1) return "Manca un pilota.";
+  if (present.length === 0) return "Inquadrate il QR, ognuno col suo telefono. Se giochi da solo, corri contro il bot.";
+  if (present.length === 1) {
+    return present[0].ready
+      ? "Si parte…"
+      : `Aspettate il secondo pilota, oppure premete «Sfida ${BOT_NAME}» sul telefono per correre contro il bot.`;
+  }
   const waiting = room.players.filter((pl) => pl?.conn && !pl.ready).map((pl) => pl!.name);
   if (waiting.length) return `Quando siete pronti premete Pronto sul telefono. Aspettiamo ${waiting.join(" e ")}.`;
   return "";
@@ -154,6 +162,30 @@ function showFatal(message: string) {
   $("#fatal").hidden = false;
 }
 
+/** `?laps=N` on the screen URL sets the race length (default 3). */
+function lapsFromUrl(): number {
+  const n = Number(new URLSearchParams(location.search).get("laps"));
+  return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 3;
+}
+
+function showResults(results: Result[]) {
+  const winner = results[0];
+  $("#results-title").textContent = winner.bot ? `Vince ${winner.name}, il bot!` : `Vince ${winner.name}!`;
+  $("#results-list").innerHTML = "";
+  for (const r of results) {
+    const li = document.createElement("li");
+    li.className = "results-row";
+    li.style.setProperty("--c", r.id === 0 ? "var(--p1)" : "var(--p2)");
+    li.innerHTML = `<span class="results-place">${r.place}°</span><span class="results-name"></span>
+      <span class="results-time"></span><span class="results-best"></span>`;
+    (li.querySelector(".results-name") as HTMLElement).textContent = r.name + (r.bot ? " (bot)" : "");
+    (li.querySelector(".results-time") as HTMLElement).textContent = r.time === null ? "non arrivato" : formatTime(r.time);
+    (li.querySelector(".results-best") as HTMLElement).textContent = r.best === null ? "" : `giro migliore ${formatTime(r.best)}`;
+    $("#results-list").append(li);
+  }
+  $("#results").hidden = false;
+}
+
 async function main() {
   $("#retry").addEventListener("click", () => location.reload());
 
@@ -172,6 +204,54 @@ async function main() {
 
   const room = new GameRoom(host);
   const slots = [...document.querySelectorAll<HTMLElement>(".slot")];
+  let game: Game | null = null;
+  let hudTimer: number | undefined;
+
+  const stopGame = () => {
+    window.clearInterval(hudTimer);
+    game?.dispose();
+    game = null;
+  };
+
+  room.onPhase((phase) => {
+    if (phase === "countdown") {
+      // new race: build the world with karts on the grid, frozen until "Via!"
+      stopGame();
+      $("#results").hidden = true;
+      $("#game").hidden = false;
+      game = new Game({
+        container: $("#game"),
+        participants: room.participants(),
+        laps: lapsFromUrl(),
+        input: (id) => {
+          const pl = room.players[id];
+          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake } : NO_INPUT;
+        },
+        onFinish: (results) => {
+          room.finishRace(results.map((r) => ({ ...r, time: formatTime(r.time) })));
+          showResults(results);
+        },
+      });
+    } else if (phase === "race") {
+      game?.go();
+      // keep the phones' top bar up to date with place and lap
+      hudTimer = window.setInterval(() => {
+        if (!game) return;
+        for (const r of game.race.racers) {
+          const pl = room.players[r.id];
+          if (pl?.conn && !r.bot) {
+            room.send(pl, { t: "hud", place: game.race.place(r), lap: game.race.displayLap(r), laps: game.race.totalLaps });
+          }
+        }
+      }, 500);
+    } else if (phase === "results") {
+      window.clearInterval(hudTimer);
+    } else if (phase === "lobby") {
+      stopGame();
+      $("#results").hidden = true;
+      $("#game").hidden = true;
+    }
+  });
 
   let queued = false;
   const render = () => {
@@ -179,7 +259,6 @@ async function main() {
     slots.forEach((el, i) => renderSlot(el, room.players[i], i));
     $("#hint").textContent = hintFor(room);
     renderLights(room, render);
-    $("#race").hidden = room.phase !== "race" || !$("#lights").hidden;
   };
   room.onChange(() => {
     if (!queued) {
@@ -189,7 +268,13 @@ async function main() {
   });
   render();
 
+  // ?debug exposes internals in the console (and to automated tests)
+  if (new URLSearchParams(location.search).has("debug")) {
+    Object.assign(window, { loveRacing: { room, game: () => game } });
+  }
+
   $("#back").addEventListener("click", () => room.backToLobby());
+  $("#rematch").addEventListener("click", () => room.rematch());
   window.addEventListener("beforeunload", () => host.destroy());
 }
 

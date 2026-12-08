@@ -1,8 +1,11 @@
 // Room state held by the screen: player slots, readiness, phases.
 
 import type { Conn, Host } from "../shared/transport";
+import type { Participant } from "../game/sim/race";
 import {
+  BOT_NAME,
   MAX_PLAYERS,
+  PLAYER_COLORS,
   clamp,
   cleanName,
   randomToken,
@@ -34,6 +37,7 @@ export class GameRoom {
   countdown = 0;
   private timer: number | undefined;
   private listeners: (() => void)[] = [];
+  private phaseListeners: ((phase: Phase) => void)[] = [];
 
   constructor(host: Host) {
     host.onConnection((conn) => this.accept(conn));
@@ -44,11 +48,40 @@ export class GameRoom {
     this.listeners.push(cb);
   }
 
+  /** Called on every phase change (lobby → countdown → race → results). */
+  onPhase(cb: (phase: Phase) => void) {
+    this.phaseListeners.push(cb);
+  }
+
   private changed() {
     this.listeners.forEach((cb) => cb());
   }
 
-  private send(pl: PlayerState, msg: ToController) {
+  private setPhase(phase: Phase, n?: number) {
+    this.phase = phase;
+    this.broadcast({ t: "phase", phase, n });
+    this.phaseListeners.forEach((cb) => cb(phase));
+  }
+
+  /** Phones currently connected. */
+  get humans(): PlayerState[] {
+    return this.players.filter((pl): pl is PlayerState => !!pl?.conn);
+  }
+
+  private announceLobby() {
+    this.broadcast({ t: "lobby", humans: this.humans.length });
+  }
+
+  /** Who races: connected phones, and Cupido the bot in any empty seat. */
+  participants(): Participant[] {
+    return this.players.map((pl, p) =>
+      pl?.conn
+        ? { id: p, name: pl.name, color: PLAYER_COLORS[p], bot: false }
+        : { id: p, name: BOT_NAME, color: PLAYER_COLORS[p], bot: true },
+    );
+  }
+
+  send(pl: PlayerState, msg: ToController) {
     pl.conn?.send(msg);
   }
 
@@ -93,6 +126,9 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
+        case "rematch":
+          if (this.phase === "results") this.startCountdown();
+          break;
       }
       this.changed();
     });
@@ -136,6 +172,7 @@ export class GameRoom {
       phase: this.phase,
       ready: slot.ready,
     });
+    this.announceLobby();
     this.changed();
     return slot;
   }
@@ -160,7 +197,7 @@ export class GameRoom {
     pl.steer = 0;
     pl.gas = pl.brake = false;
     pl.rtt = null;
-    if (this.phase === "countdown") this.abortCountdown();
+    this.announceLobby();
     this.changed();
   }
 
@@ -175,37 +212,52 @@ export class GameRoom {
     }
   }
 
-  get bothReady(): boolean {
-    return this.players.every((pl) => pl?.conn && pl.ready);
+  /** Every connected phone is ready (and there is at least one). */
+  get allReady(): boolean {
+    const h = this.humans;
+    return h.length > 0 && h.every((pl) => pl.ready);
   }
 
   private maybeStart() {
-    if (this.phase !== "lobby" || !this.bothReady) return;
-    this.phase = "countdown";
+    if (this.phase === "lobby" && this.allReady) this.startCountdown();
+  }
+
+  private startCountdown() {
+    window.clearInterval(this.timer);
     this.countdown = COUNTDOWN_FROM;
-    this.broadcast({ t: "phase", phase: "countdown", n: this.countdown });
+    this.setPhase("countdown", this.countdown);
     this.changed();
     this.timer = window.setInterval(() => {
       this.countdown -= 1;
       if (this.countdown > 0) {
+        this.phase = "countdown";
         this.broadcast({ t: "phase", phase: "countdown", n: this.countdown });
       } else {
         window.clearInterval(this.timer);
-        this.phase = "race";
-        this.broadcast({ t: "phase", phase: "race" });
+        this.setPhase("race");
       }
       this.changed();
     }, 1000);
   }
 
-  private abortCountdown() {
-    window.clearInterval(this.timer);
-    this.backToLobby();
+  /** The screen calls this when the race is over. */
+  finishRace(results: { id: number; place: number; time: string; bot: boolean }[]) {
+    if (this.phase !== "race") return;
+    const vsBot = results.some((r) => r.bot);
+    for (const r of results) {
+      const pl = this.players[r.id];
+      if (pl?.conn && !r.bot) this.send(pl, { t: "result", place: r.place, of: results.length, time: r.time, vsBot });
+    }
+    this.setPhase("results");
+    this.changed();
+  }
+
+  rematch() {
+    if (this.phase === "results") this.startCountdown();
   }
 
   backToLobby() {
     window.clearInterval(this.timer);
-    this.phase = "lobby";
     this.countdown = 0;
     for (const pl of this.players) {
       if (pl) {
@@ -213,7 +265,8 @@ export class GameRoom {
         this.send(pl, { t: "ready", v: false });
       }
     }
-    this.broadcast({ t: "phase", phase: "lobby" });
+    this.setPhase("lobby");
+    this.announceLobby();
     this.changed();
   }
 }

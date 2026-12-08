@@ -3,7 +3,9 @@
 
 export const MAX_PLAYERS = 2;
 
-export type Phase = "lobby" | "countdown" | "race";
+export type Phase = "lobby" | "countdown" | "race" | "results";
+
+export const BOT_NAME = "Cupido";
 
 /** Controller → screen */
 export type ToScreen =
@@ -11,7 +13,8 @@ export type ToScreen =
   | { t: "input"; s: number; g: 0 | 1; b: 0 | 1 } // steer -1..1, gas, brake
   | { t: "ready"; v: boolean }
   | { t: "ping"; ts: number }
-  | { t: "rtt"; ms: number };
+  | { t: "rtt"; ms: number }
+  | { t: "rematch" };
 
 /** Screen → controller */
 export type ToController =
@@ -19,7 +22,12 @@ export type ToController =
   | { t: "error"; code: "room_full" }
   | { t: "pong"; ts: number }
   | { t: "phase"; phase: Phase; n?: number }
-  | { t: "ready"; v: boolean };
+  | { t: "ready"; v: boolean }
+  /** how many phones are connected (1 → the ready button offers a race against the bot) */
+  | { t: "lobby"; humans: number }
+  /** live race info for the phone's top bar */
+  | { t: "hud"; place: number; lap: number; laps: number }
+  | { t: "result"; place: number; of: number; time: string; vsBot: boolean };
 
 export const PLAYER_COLORS = ["#FF4F7B", "#2FD3C5"] as const;
 
