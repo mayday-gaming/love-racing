@@ -146,8 +146,9 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
   k.wheelSpin += (k.speed / 0.35) * dt;
 }
 
-/** Push overlapping karts apart (simple circle collision). */
-export function collideKarts(karts: KartState[]): void {
+/** Push overlapping karts apart (simple circle collision). Returns hits [i, j, impact m/s]. */
+export function collideKarts(karts: KartState[]): [number, number, number][] {
+  const hits: [number, number, number][] = [];
   const r2 = KART.radius * 2;
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
@@ -169,6 +170,7 @@ export function collideKarts(karts: KartState[]): void {
       const vb = b.vx * nx + b.vz * nz;
       const rel = va - vb;
       if (rel > 0) {
+        hits.push([i, j, rel]);
         const imp = rel * 0.8;
         a.vx -= nx * imp;
         a.vz -= nz * imp;
@@ -177,4 +179,5 @@ export function collideKarts(karts: KartState[]): void {
       }
     }
   }
+  return hits;
 }

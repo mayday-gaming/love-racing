@@ -33,6 +33,11 @@ export interface Result {
   best: number | null;
 }
 
+export type RaceEvent =
+  | { type: "lap"; id: number; lap: number }
+  | { type: "finish"; id: number }
+  | { type: "bump"; id: number; other: number };
+
 export const STEP = 1 / 120;
 /** after the first kart finishes, the others get this long */
 export const FINISH_GRACE = 30;
@@ -45,7 +50,8 @@ export class Race {
   private acc = 0;
   private firstFinish: number | null = null;
   /** events since last drain, for sounds/UI */
-  events: { type: "lap" | "finish"; id: number; lap?: number }[] = [];
+  events: RaceEvent[] = [];
+  private lastBump = 0;
 
   constructor(readonly track: Track, participants: Participant[], readonly totalLaps = 3) {
     this.racers = participants.map((p, i) => {
@@ -140,7 +146,12 @@ export class Race {
         r.lap -= 1; // crossed the line backwards
       }
     }
-    collideKarts(this.racers.map((r) => r.kart));
+    for (const [i, j, impact] of collideKarts(this.racers.map((r) => r.kart))) {
+      if (impact > 2.5 && this.time - this.lastBump > 1.5) {
+        this.lastBump = this.time;
+        this.events.push({ type: "bump", id: this.racers[i].id, other: this.racers[j].id });
+      }
+    }
 
     const hasHumans = this.racers.some((r) => !r.bot);
     const humansLeft = this.racers.some((r) => !r.bot && r.finishTime === null);

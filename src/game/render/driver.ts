@@ -20,8 +20,11 @@ export function toon(color: string): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonGradient() });
 }
 
+export type Expression = "normal" | "happy" | "angry" | "surprised";
+
 export interface Driver {
   root: THREE.Group;
+  setExpression(e: Expression): void;
   /** parts the animation code moves */
   head: THREE.Group;
   torso: THREE.Group;
@@ -132,8 +135,16 @@ function buildHair(look: Look, hairMat: THREE.Material): THREE.Group {
   return g;
 }
 
-function buildFace(look: Look, skinMat: THREE.Material, hairMat: THREE.Material): THREE.Group {
+interface Face {
+  group: THREE.Group;
+  set(e: Expression): void;
+}
+
+function buildFace(look: Look, skinMat: THREE.Material, hairMat: THREE.Material): Face {
   const g = new THREE.Group();
+  const eyes: THREE.Object3D[] = [];
+  const happyEyes: THREE.Object3D[] = [];
+  const brows: THREE.Mesh[] = [];
   const black = new THREE.MeshBasicMaterial({ color: "#1d1a2e" });
   const white = new THREE.MeshBasicMaterial({ color: "#ffffff" });
   const blush = new THREE.MeshBasicMaterial({ color: "#ff8fa8", transparent: true, opacity: 0.6 });
@@ -146,6 +157,28 @@ function buildFace(look: Look, skinMat: THREE.Material, hairMat: THREE.Material)
     const shine = sphere(0.025, white, 6, 6);
     shine.position.copy(onHead(side * 0.33 - 0.04, 0.08, HEAD_R + 0.015));
     g.add(shine);
+    eyes.push(eye, shine);
+
+    // happy eyes: little upside-down U arcs
+    const arcGeo = new THREE.TorusGeometry(0.06, 0.018, 6, 12, Math.PI);
+    arcGeo.rotateY(Math.PI / 2);
+    const arc = new THREE.Mesh(arcGeo, black);
+    arc.position.copy(onHead(side * 0.33, -0.02, HEAD_R + 0.005));
+    arc.rotation.y = side * 0.33 * -1;
+    arc.visible = false;
+    g.add(arc);
+    happyEyes.push(arc);
+
+    // eyebrows, hidden unless angry or surprised
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.1, 3, 6), black);
+    brow.position.copy(onHead(side * 0.33, 0.26, HEAD_R + 0.01));
+    brow.rotation.order = "YXZ";
+    brow.rotation.y = side * -0.33;
+    brow.rotation.x = Math.PI / 2;
+    brow.userData.side = side;
+    brow.visible = false;
+    g.add(brow);
+    brows.push(brow);
 
     const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.07, 14), blush);
     cheek.position.copy(onHead(side * 0.56, -0.2, HEAD_R + 0.005));
@@ -162,8 +195,30 @@ function buildFace(look: Look, skinMat: THREE.Material, hairMat: THREE.Material)
   smileGeo.rotateZ(Math.PI); // lower half: a "U"
   smileGeo.rotateY(Math.PI / 2); // face +x
   const smile = new THREE.Mesh(smileGeo, black);
-  smile.position.copy(onHead(0, -0.24, HEAD_R + (look.beard === "full" ? 0.13 : -0.01)));
+  const mouthPos = onHead(0, -0.24, HEAD_R + (look.beard === "full" ? 0.13 : -0.01));
+  smile.position.copy(mouthPos);
   g.add(smile);
+  // frown: the smile upside down
+  const frown = smile.clone();
+  frown.rotation.x = Math.PI;
+  frown.position.y -= 0.04;
+  frown.visible = false;
+  g.add(frown);
+  // big open laugh
+  const laugh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#7a2440" }));
+  laugh.position.copy(mouthPos).add(new THREE.Vector3(-0.03, 0.03, 0));
+  laugh.rotation.z = Math.PI / 2 - 0.25;
+  laugh.scale.set(1, 0.7, 1);
+  laugh.visible = false;
+  g.add(laugh);
+  // "O" mouth
+  const ohGeo = new THREE.TorusGeometry(0.05, 0.02, 6, 14);
+  ohGeo.rotateY(Math.PI / 2);
+  const oh = new THREE.Mesh(ohGeo, black);
+  oh.position.copy(mouthPos);
+  oh.scale.set(1, 1.25, 1);
+  oh.visible = false;
+  g.add(oh);
 
   // glasses
   if (look.glasses !== "none") {
@@ -222,7 +277,22 @@ function buildFace(look: Look, skinMat: THREE.Material, hairMat: THREE.Material)
       g.add(moustache);
     }
   }
-  return g;
+  const set = (e: Expression) => {
+    eyes.forEach((o) => (o.visible = e !== "happy"));
+    happyEyes.forEach((o) => (o.visible = e === "happy"));
+    brows.forEach((b) => {
+      b.visible = e === "angry" || e === "surprised";
+      const side = b.userData.side as number;
+      // angry: inner ends down; surprised: raised and flat
+      b.rotation.z = e === "angry" ? side * 0.5 : 0;
+      b.position.y = onHead(0, e === "surprised" ? 0.33 : 0.24, HEAD_R).y;
+    });
+    smile.visible = e === "normal";
+    laugh.visible = e === "happy";
+    frown.visible = e === "angry";
+    oh.visible = e === "surprised";
+  };
+  return { group: g, set };
 }
 
 function buildWings(): THREE.Group {
@@ -291,7 +361,8 @@ export function buildDriver(look: Look): Driver {
   const skull = sphere(HEAD_R, skin, 28, 20);
   skull.scale.set(0.96, 0.94, 1);
   head.add(skull);
-  head.add(buildFace(look, skin, hair));
+  const face = buildFace(look, skin, hair);
+  head.add(face.group);
   head.add(buildHair(look, hair));
 
   let wings: THREE.Group | null = null;
@@ -301,5 +372,5 @@ export function buildDriver(look: Look): Driver {
     torso.add(wings);
   }
 
-  return { root, head, torso, armL, armR, wings };
+  return { root, head, torso, armL, armR, wings, setExpression: face.set };
 }

@@ -4,15 +4,18 @@
 import * as THREE from "three";
 import { buildWorld, SKY_HORIZON } from "./render/world";
 import { buildKart, type KartMesh } from "./render/kartMesh";
-import { Race, formatTime, type Participant, type Racer, type Result } from "./sim/race";
+import { Race, formatTime, type Participant, type RaceEvent, type Racer, type Result } from "./sim/race";
 import { HEART_LAKE, Track } from "./sim/track";
 import type { KartInput } from "./sim/kart";
 import { Particles, burstConfetti, burstHearts } from "./render/particles";
 import { audio } from "./audio";
+import { Emotes } from "./emotes";
 
 interface View {
   racer: Racer;
   camera: THREE.PerspectiveCamera;
+  /** close-up of the driver's face, drawn in a corner */
+  faceCam: THREE.PerspectiveCamera;
   camPos: THREE.Vector3;
   camLook: THREE.Vector3;
   hud: HTMLElement;
@@ -26,7 +29,7 @@ export interface GameOptions {
   laps?: number;
   input: (id: number) => KartInput;
   onFinish: (results: Result[]) => void;
-  onEvent?: (e: { type: "lap" | "finish"; id: number; lap?: number; place?: number }) => void;
+  onEvent?: (e: RaceEvent & { place: number }) => void;
 }
 
 const ordinal = (n: number) => `${n}°`;
@@ -44,6 +47,7 @@ export class Game {
   private fpsEl: HTMLElement | null = null;
   private particles = new Particles();
   private confettiAt = new Map<number, number>();
+  private emotes: Emotes;
   private fps = 60;
 
   constructor(private opts: GameOptions) {
@@ -74,6 +78,12 @@ export class Game {
       this.karts.set(r.id, mesh);
     }
 
+    this.emotes = new Emotes(this.race, this.karts, (r) =>
+      burstHearts(this.particles, r.kart.x + Math.cos(r.kart.h) * 1.5, r.kart.z + Math.sin(r.kart.h) * 1.5, "#ff4f7b", 8),
+    );
+
+    this.emotes.gridBanter();
+
     // one view per human; if there are none (shouldn't happen), follow the first kart
     const followed = this.race.racers.filter((r) => !r.bot);
     for (const r of followed.length ? followed : this.race.racers.slice(0, 1)) {
@@ -95,6 +105,7 @@ export class Game {
     const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1500);
     camera.layers.enableAll();
     camera.layers.disable(1 + racer.id); // don't show your own name tag
+    const faceCam = new THREE.PerspectiveCamera(34, 1, 0.2, 1500);
     const hud = document.createElement("div");
     hud.className = "hud";
     hud.style.setProperty("--c", racer.color);
@@ -104,6 +115,7 @@ export class Game {
         <span class="hud-place"></span>
         <span class="hud-lap"></span>
       </div>
+      <div class="hud-face" aria-hidden="true"></div>
       <div class="hud-banner" hidden></div>
       <div class="hud-bottom"><span class="hud-time"></span><span class="hud-speed"></span></div>`;
     (hud.querySelector(".hud-name") as HTMLElement).textContent = racer.name;
@@ -112,6 +124,7 @@ export class Game {
     const view: View = {
       racer,
       camera,
+      faceCam,
       camPos: new THREE.Vector3(),
       camLook: new THREE.Vector3(),
       hud,
@@ -185,6 +198,8 @@ export class Game {
       const r = this.race.racers.find((x) => x.id === e.id)!;
       const place = this.race.place(r);
       this.opts.onEvent?.({ ...e, place });
+      this.emotes.onEvent(e);
+      if (e.type === "bump") continue;
       if (e.type === "finish") {
         burstConfetti(this.particles, r.kart.x, r.kart.z);
         this.confettiAt.set(r.id, now + 900);
@@ -192,6 +207,7 @@ export class Game {
       } else {
         burstHearts(this.particles, r.kart.x, r.kart.z, r.color);
         if (!r.bot) audio.lap(e.lap === this.race.totalLaps);
+        if (e.lap === this.race.totalLaps) audio.finalLap();
       }
       const v = this.views.find((x) => x.racer.id === e.id);
       if (!v) continue;
@@ -207,11 +223,11 @@ export class Game {
       this.karts.get(r.id)!.update(r.kart, t, mood);
       this.effects(r, dt, now);
       const k = r.kart;
-      const inp = r.bot ? { gas: this.race.running } : this.opts.input(r.id);
-      audio.engine(r.id, k.speed, !!inp.gas && this.race.running, r.bot ? 0.45 : 1);
+      if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas && this.race.running);
       if (!r.bot && !k.offRoad && Math.abs(k.speed) > 10) squeal = Math.max(squeal, (Math.abs(k.drift) - 0.35) * 2);
     }
     audio.drift(this.race.done ? 0 : Math.max(0, squeal));
+    this.emotes.update(dt);
     this.particles.update(dt);
 
     const w = this.opts.container.clientWidth;
@@ -227,6 +243,25 @@ export class Game {
       this.renderer.setScissor(0, y, w, vh);
       this.particles.setViewportHeight(vh * this.renderer.getPixelRatio());
       this.renderer.render(this.scene, v.camera);
+
+      // face cam in the bottom-left corner of this view
+      const size = Math.round(Math.min(vh * 0.27, 210));
+      const fx = Math.round(w * 0.024);
+      const fy = Math.round(y + vh * 0.11);
+      const head = this.karts.get(v.racer.id)!.driver.head;
+      const hp = head.getWorldPosition(new THREE.Vector3());
+      const kh = v.racer.kart.h;
+      v.faceCam.position.set(hp.x + Math.cos(kh - 0.35) * 2.9, hp.y + 0.3, hp.z + Math.sin(kh - 0.35) * 2.9);
+      v.faceCam.lookAt(hp.x, hp.y + 0.05, hp.z);
+      this.renderer.setViewport(fx, fy, size, size);
+      this.renderer.setScissor(fx, fy, size, size);
+      this.renderer.render(this.scene, v.faceCam);
+      Object.assign((v.hud.querySelector(".hud-face") as HTMLElement).style, {
+        width: `${size}px`,
+        height: `${size}px`,
+        left: `${fx}px`,
+        bottom: `${vh * 0.11}px`,
+      });
 
       const r = v.racer;
       const placeText = ordinal(this.race.place(r));
