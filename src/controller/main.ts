@@ -267,6 +267,12 @@ function onMessage(msg: ToController) {
     case "result":
       showResult(msg.place, msg.time, msg.vsBot);
       break;
+    case "item":
+      setItem(msg.icon, msg.name, msg.rolling);
+      break;
+    case "hit":
+      vibrate([90, 40, 90]);
+      break;
   }
 }
 
@@ -305,6 +311,7 @@ function setPhase(phase: Phase, n?: number) {
   big.classList.remove("is-go");
 
   if (phase !== "results") $("#result").hidden = true;
+  if (phase !== "race") setItem(null, null, false);
 
   if (phase === "lobby") {
     $("#phase").textContent = "In griglia";
@@ -325,6 +332,16 @@ function setPhase(phase: Phase, n?: number) {
     vibrate([60, 40, 120]);
     goTimer = window.setTimeout(() => (big.hidden = true), 900);
   }
+}
+
+function setItem(icon: string | null, name: string | null, rolling: boolean) {
+  const btn = $<HTMLButtonElement>("#use");
+  btn.disabled = !icon || rolling;
+  btn.classList.toggle("is-rolling", rolling);
+  btn.classList.toggle("is-full", !!icon && !rolling);
+  $(".use-icon").textContent = rolling ? "🎁" : (icon ?? "");
+  $(".use-label").textContent = rolling ? "Sorpresa…" : (name ?? "Nessun oggetto");
+  if (icon && !rolling) vibrate(25);
 }
 
 function showResult(place: number, time: string, vsBot: boolean) {
@@ -528,6 +545,12 @@ document.addEventListener(
 
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));
+$("#use").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (($("#use") as HTMLButtonElement).disabled) return;
+  send({ t: "use" });
+  vibrate(30);
+});
 $("#leave").addEventListener("click", () => {
   state.leaving = true;
   state.conn?.close();

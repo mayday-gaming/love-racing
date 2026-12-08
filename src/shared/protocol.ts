@@ -15,7 +15,8 @@ export type ToScreen =
   | { t: "ready"; v: boolean }
   | { t: "ping"; ts: number }
   | { t: "rtt"; ms: number }
-  | { t: "rematch" };
+  | { t: "rematch" }
+  | { t: "use" };
 
 /** Screen → controller */
 export type ToController =
@@ -28,7 +29,10 @@ export type ToController =
   | { t: "lobby"; humans: number }
   /** live race info for the phone's top bar */
   | { t: "hud"; place: number; lap: number; laps: number }
-  | { t: "result"; place: number; of: number; time: string; vsBot: boolean };
+  | { t: "result"; place: number; of: number; time: string; vsBot: boolean }
+  /** item slot for the "Usa" button */
+  | { t: "item"; icon: string | null; name: string | null; rolling: boolean }
+  | { t: "hit" };
 
 export const PLAYER_COLORS = ["#FF4F7B", "#2FD3C5"] as const;
 

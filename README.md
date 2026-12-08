@@ -18,7 +18,7 @@ Open the game on a PC or TV, scan the QR code with your phones, and you're on th
 ```
 
 - **Screen** (`index.html`): creates a room with a 4-letter code, shows a QR code and runs all the game logic.
-- **Controller** (`play.html`): design your chibi driver with a live 3D preview, then steer by touch or tilt, with gas and brake. It sends input at ~30 Hz and measures latency.
+- **Controller** (`play.html`): design your chibi driver with a live 3D preview, then steer by touch or tilt, with gas, brake and a button to use items. It sends input at ~30 Hz and measures latency.
 - **Race** (`src/game`): a pure TypeScript simulation (track spline, arcade kart physics, bot driver, lap rules) rendered with [Three.js](https://threejs.org). With two phones the screen splits top/bottom; with one, Cupido takes the empty seat.
 - **Audio** (`src/game/audio.ts`): music and effects are synthesised with the Web Audio API, no audio files. Browsers need one click on the screen to enable sound.
 - **Transport**: [PeerJS](https://peerjs.com) brokers the WebRTC handshake. After that, traffic flows directly between the phones and the screen on your Wi-Fi.
@@ -53,7 +53,8 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 1. ✅ Rooms, QR join, live phone controllers
 2. ✅ 3D karts, split-screen, the Heart Lake track, laps and results, Cupido the bot
 3. ✅ Chibi drivers you design on your phone, synthesised racing music and sound effects, drift smoke, hearts and confetti
-4. Next: Kenney kart models, tilt steering by default, drift boost, minimap, more tracks
+4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
+5. Next: tilt steering by default, drift boost, minimap, more tracks
 
 ## Credits
 

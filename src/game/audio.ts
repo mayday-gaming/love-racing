@@ -427,6 +427,76 @@ export class Audio {
     contour.forEach((n, i) => this.voice("triangle", hz(n, base), t + i * 0.07, 0.07, 0.06, 2400, this.sfxBus));
   }
 
+  /** Pitch sweep helper for item sounds. */
+  private sweep(type: OscillatorType, from: number, to: number, t: number, dur: number, peak: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    this.env(g, t, peak, 0.01, dur);
+    o.connect(g).connect(this.sfxBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  private noiseSweep(t: number, dur: number, from: number, to: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 3;
+    bp.frequency.setValueAtTime(from, t);
+    bp.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    this.env(g, t, peak, 0.02, dur);
+    src.connect(bp).connect(g).connect(this.sfxBus);
+    src.start(t, Math.random() * 0.4);
+    src.stop(t + dur + 0.05);
+  }
+
+  /** Item and hazard sounds. */
+  sfx(name: "pickup" | "got" | "fire" | "boost" | "shield" | "petals" | "drop" | "hit" | "blocked") {
+    if (!this.sfxReady()) return;
+    const t = this.ctx!.currentTime;
+    switch (name) {
+      case "pickup":
+        for (let i = 0; i < 8; i++) this.voice("square", hz((i % 4) * 3 + 12, 440), t + i * 0.13, 0.05, 0.05, 3000, this.sfxBus);
+        break;
+      case "got":
+        this.voice("sine", 1318.5, t, 0.25, 0.12, 8000, this.sfxBus);
+        this.voice("sine", 1760, t + 0.08, 0.35, 0.1, 8000, this.sfxBus);
+        break;
+      case "fire":
+        this.noiseSweep(t, 0.35, 500, 3500, 0.25);
+        break;
+      case "boost":
+        this.sweep("sawtooth", 180, 760, t, 0.45, 0.07);
+        this.noiseSweep(t, 0.5, 800, 3000, 0.12);
+        break;
+      case "shield":
+        [0, 4, 7, 12].forEach((n, i) => this.voice("sine", hz(n, 880), t + i * 0.06, 0.4, 0.07, 8000, this.sfxBus));
+        break;
+      case "petals":
+        for (let i = 0; i < 6; i++) this.noiseSweep(t + i * 0.08, 0.15, 3000, 6000, 0.06);
+        [12, 16, 19].forEach((n, i) => this.voice("triangle", hz(n, 440), t + i * 0.1, 0.25, 0.06, 6000, this.sfxBus));
+        break;
+      case "drop":
+        this.sweep("sine", 620, 140, t, 0.16, 0.2);
+        break;
+      case "hit":
+        this.noiseHit(t, 0.18, 0.3, 200, this.sfxBus);
+        this.sweep("square", 520, 110, t, 0.45, 0.07);
+        break;
+      case "blocked":
+        this.voice("triangle", 990, t, 0.2, 0.1, 6000, this.sfxBus);
+        this.voice("triangle", 1320, t + 0.05, 0.25, 0.08, 6000, this.sfxBus);
+        break;
+    }
+  }
+
   /** Soft engine hum for a human kart; call every frame. */
   engine(id: number, speed: number, gas: boolean) {
     const ctx = this.ctx;

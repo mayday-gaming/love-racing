@@ -250,3 +250,92 @@
     inset 0 0 0 5px var(--c),
     0 6px 20px rgba(29, 26, 46, 0.4);
 }
+
+/* ---------- item slot ---------- */
+
+.hud-item {
+  position: absolute;
+  top: 1.4vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4.6em;
+  height: 4.6em;
+  display: grid;
+  place-items: center;
+  border-radius: 1.2em;
+  background: rgba(29, 26, 46, 0.55);
+  box-shadow: inset 0 0 0 0.25em rgba(246, 239, 230, 0.6);
+}
+
+.is-split .hud-item {
+  width: 3.8em;
+  height: 3.8em;
+}
+
+.hud-item span {
+  font-size: 2.6em;
+  line-height: 1;
+}
+
+.hud-item.is-full {
+  box-shadow:
+    inset 0 0 0 0.25em var(--c),
+    0 0 1.4em var(--c);
+  animation: item-ready 1.2s ease-in-out infinite;
+}
+
+.hud-item.is-rolling span {
+  animation: item-roll 0.18s linear infinite;
+}
+
+@keyframes item-ready {
+  50% {
+    transform: translateX(-50%) scale(1.07);
+  }
+}
+
+@keyframes item-roll {
+  from {
+    transform: translateY(-0.2em);
+    opacity: 0.5;
+  }
+  to {
+    transform: translateY(0.2em);
+    opacity: 1;
+  }
+}
+
+/* ---------- petal storm over a view ---------- */
+
+.hud-petals {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, rgba(255, 179, 200, 0.15), rgba(255, 143, 180, 0.55));
+}
+
+.hud-petals i {
+  position: absolute;
+  top: -10%;
+  left: var(--x);
+  width: calc(5em * var(--s));
+  height: calc(3.4em * var(--s));
+  border-radius: 80% 0 80% 0;
+  background: #ff9ebc;
+  box-shadow: inset -0.4em -0.3em 0 rgba(255, 255, 255, 0.35);
+  animation: petal-fall 1.6s linear infinite;
+  animation-delay: var(--d);
+}
+
+.hud-petals i:nth-child(3n) {
+  background: #ffc1d4;
+}
+
+@keyframes petal-fall {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(-6vw, 115vh) rotate(540deg);
+  }
+}

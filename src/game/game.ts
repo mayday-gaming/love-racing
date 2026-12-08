@@ -10,6 +10,8 @@ import type { KartInput } from "./sim/kart";
 import { Particles, burstConfetti, burstHearts } from "./render/particles";
 import { audio } from "./audio";
 import { Emotes } from "./emotes";
+import { ItemsRender } from "./render/itemsRender";
+import { ITEMS, type ItemKind } from "./sim/items";
 
 interface View {
   racer: Racer;
@@ -19,7 +21,16 @@ interface View {
   camPos: THREE.Vector3;
   camLook: THREE.Vector3;
   hud: HTMLElement;
-  els: { place: HTMLElement; lap: HTMLElement; speed: HTMLElement; banner: HTMLElement; time: HTMLElement };
+  els: {
+    place: HTMLElement;
+    lap: HTMLElement;
+    speed: HTMLElement;
+    banner: HTMLElement;
+    time: HTMLElement;
+    item: HTMLElement;
+    petals: HTMLElement;
+  };
+  shake: number;
   bannerUntil: number;
 }
 
@@ -30,6 +41,10 @@ export interface GameOptions {
   input: (id: number) => KartInput;
   onFinish: (results: Result[]) => void;
   onEvent?: (e: RaceEvent & { place: number }) => void;
+  /** a human's item slot changed (for the phone) */
+  onItemState?: (id: number, item: ItemKind | null, rolling: boolean) => void;
+  /** a human got hit (vibrate the phone) */
+  onHit?: (id: number) => void;
 }
 
 const ordinal = (n: number) => `${n}°`;
@@ -48,6 +63,8 @@ export class Game {
   private particles = new Particles();
   private confettiAt = new Map<number, number>();
   private emotes: Emotes;
+  private itemsRender: ItemsRender;
+  private itemState = new Map<number, string>();
   private fps = 60;
 
   constructor(private opts: GameOptions) {
@@ -83,6 +100,8 @@ export class Game {
     );
 
     this.emotes.gridBanter();
+    this.itemsRender = new ItemsRender(this.race.items, this.race.racers);
+    this.scene.add(this.itemsRender.group);
 
     // one view per human; if there are none (shouldn't happen), follow the first kart
     const followed = this.race.racers.filter((r) => !r.bot);
@@ -115,6 +134,8 @@ export class Game {
         <span class="hud-place"></span>
         <span class="hud-lap"></span>
       </div>
+      <div class="hud-item" aria-label="Oggetto"><span></span></div>
+      <div class="hud-petals" hidden aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.35}s;--s:${0.7 + ((i * 13) % 10) / 10}"></i>`).join("")}</div>
       <div class="hud-face" aria-hidden="true"></div>
       <div class="hud-banner" hidden></div>
       <div class="hud-bottom"><span class="hud-time"></span><span class="hud-speed"></span></div>`;
@@ -128,7 +149,16 @@ export class Game {
       camPos: new THREE.Vector3(),
       camLook: new THREE.Vector3(),
       hud,
-      els: { place: q(".hud-place"), lap: q(".hud-lap"), speed: q(".hud-speed"), banner: q(".hud-banner"), time: q(".hud-time") },
+      els: {
+        place: q(".hud-place"),
+        lap: q(".hud-lap"),
+        speed: q(".hud-speed"),
+        banner: q(".hud-banner"),
+        time: q(".hud-time"),
+        item: q(".hud-item"),
+        petals: q(".hud-petals"),
+      },
+      shake: 0,
       bannerUntil: 0,
     };
     this.placeCamera(view, 1);
@@ -161,8 +191,12 @@ export class Game {
     v.camPos.lerp(target, snap);
     v.camLook.lerp(look, snap);
     v.camera.position.copy(v.camPos);
+    if (v.shake > 0) {
+      v.camera.position.x += (Math.random() - 0.5) * v.shake;
+      v.camera.position.y += (Math.random() - 0.5) * v.shake;
+    }
     v.camera.lookAt(v.camLook);
-    const fov = 60 + speed * 0.55;
+    const fov = 60 + speed * 0.55 + (k.boost > 0 ? 10 : 0);
     if (Math.abs(v.camera.fov - fov) > 0.1) {
       v.camera.fov += (fov - v.camera.fov) * snap;
       v.camera.updateProjectionMatrix();
@@ -228,6 +262,8 @@ export class Game {
     }
     audio.drift(this.race.done ? 0 : Math.max(0, squeal));
     this.emotes.update(dt);
+    this.handleItems();
+    this.itemsRender.update(t, this.race.time, this.race.racers);
     this.particles.update(dt);
 
     const w = this.opts.container.clientWidth;
@@ -264,6 +300,9 @@ export class Game {
       });
 
       const r = v.racer;
+      v.shake = Math.max(0, v.shake - dt * 1.5);
+      this.renderItemSlot(v, now);
+      v.els.petals.hidden = !(r.petalsUntil > this.race.time);
       const placeText = ordinal(this.race.place(r));
       if (v.els.place.textContent !== placeText) {
         if (v.els.place.textContent) {
@@ -285,6 +324,78 @@ export class Game {
       setTimeout(() => this.opts.onFinish(this.race.results()), 1200);
     }
   };
+
+  private renderItemSlot(v: View, now: number) {
+    const r = v.racer;
+    const span = v.els.item.firstElementChild as HTMLElement;
+    const kinds = Object.keys(ITEMS) as ItemKind[];
+    if (r.rollUntil) {
+      span.textContent = ITEMS[kinds[Math.floor(now / 90) % kinds.length]].icon;
+    } else {
+      span.textContent = r.item ? ITEMS[r.item].icon : "";
+    }
+    v.els.item.classList.toggle("is-rolling", !!r.rollUntil);
+    v.els.item.classList.toggle("is-full", !!r.item);
+  }
+
+  private handleItems() {
+    for (const e of this.race.items.events.splice(0)) {
+      this.emotes.onItem(e);
+      const r = this.race.racers.find((x) => x.id === e.id);
+      if (!r) continue;
+      const human = !r.bot;
+      const k = r.kart;
+      switch (e.type) {
+        case "pickup":
+          if (human) audio.sfx("pickup");
+          break;
+        case "got":
+          if (human) audio.sfx("got");
+          break;
+        case "use":
+          audio.sfx(
+            e.item === "turbo" ? "boost" : e.item === "shield" ? "shield" : e.item === "petals" ? "petals" : e.item === "choco" ? "drop" : "fire",
+          );
+          if (e.item === "petals") {
+            for (const o of this.race.racers) if (o !== r) burstHearts(this.particles, o.kart.x, o.kart.z, "#ffb3c8", 10);
+          }
+          break;
+        case "boostpad":
+          if (human) audio.sfx("boost");
+          break;
+        case "blocked":
+          audio.sfx("blocked");
+          burstHearts(this.particles, k.x, k.z, "#ff8fb4", 8);
+          break;
+        case "hit": {
+          audio.sfx("hit");
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            this.particles.emit({
+              x: k.x, y: 1.4, z: k.z, vx: Math.cos(a) * 5, vy: 3 + Math.random() * 3, vz: Math.sin(a) * 5,
+              color: i % 2 ? "#ffc93c" : "#ffffff", size: 0.35, life: 0.7, gravity: 8, drag: 1.5,
+            });
+          }
+          const v = this.views.find((x) => x.racer.id === e.id);
+          if (v) {
+            v.shake = 0.6;
+            this.banner(v, e.cause === "swan" ? "Il cigno!" : "Colpito!", 1000);
+          }
+          if (human) this.opts.onHit?.(r.id);
+          break;
+        }
+      }
+    }
+    // tell the phones when a slot changes
+    for (const r of this.race.racers) {
+      if (r.bot) continue;
+      const key = `${r.item}|${!!r.rollUntil}`;
+      if (this.itemState.get(r.id) !== key) {
+        this.itemState.set(r.id, key);
+        this.opts.onItemState?.(r.id, r.item, !!r.rollUntil);
+      }
+    }
+  }
 
   /** Smoke, sparks and dust behind a kart; confetti fountain after finishing. */
   private effects(r: Racer, dt: number, now: number) {
@@ -310,6 +421,23 @@ export class Game {
         }
       }
     }
+    // turbo flames
+    if (k.boost > 0) {
+      for (let i = 0; i < 2; i++) {
+        this.particles.emit({
+          x: k.x - fx * 1.5 + (Math.random() - 0.5) * 0.5, y: 0.7, z: k.z - fz * 1.5 + (Math.random() - 0.5) * 0.5,
+          vx: -fx * 6, vy: 1, vz: -fz * 6, color: Math.random() < 0.5 ? "#ffc93c" : "#ff6f3c", size: 0.55, grow: -0.6, life: 0.3,
+        });
+      }
+    }
+    // dizzy stars while spinning out
+    if (k.spin > 0 && Math.random() < 0.3) {
+      this.particles.emit({
+        x: k.x, y: 2.6, z: k.z, vx: (Math.random() - 0.5) * 2, vy: 1, vz: (Math.random() - 0.5) * 2,
+        color: "#ffc93c", size: 0.3, life: 0.6,
+      });
+    }
+
     const next = this.confettiAt.get(r.id);
     if (next !== undefined && now > next && r.finishTime !== null && now - next < 6000) {
       burstHearts(this.particles, k.x, k.z, r.color, 6);

@@ -27,6 +27,8 @@ export interface PlayerState {
   rtt: number | null;
   lastSeen: number;
   look: Look;
+  /** "use item" pressed until this time (performance.now) */
+  useUntil: number;
 }
 
 /** A phone that stops talking for this long is shown as disconnected. */
@@ -128,6 +130,9 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
+        case "use":
+          player.useUntil = performance.now() + 200;
+          return;
         case "look":
           player.look = sanitizeLook(msg.look, player.p);
           break;
@@ -196,6 +201,7 @@ export class GameRoom {
       rtt: null,
       lastSeen: 0,
       look: sanitizeLook(null, p),
+      useUntil: 0,
     };
   }
 

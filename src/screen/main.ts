@@ -13,6 +13,7 @@ import { formatTime, type Result } from "../game/sim/race";
 import { NO_INPUT } from "../game/sim/kart";
 import { audio } from "../game/audio";
 import { kartsLoaded, loadKarts } from "../game/render/models";
+import { ITEMS } from "../game/sim/items";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -284,7 +285,17 @@ async function main() {
         laps: lapsFromUrl(),
         input: (id) => {
           const pl = room.players[id];
-          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake } : NO_INPUT;
+          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake, use: performance.now() < pl.useUntil } : NO_INPUT;
+        },
+        onItemState: (id, item, rolling) => {
+          const pl = room.players[id];
+          if (pl?.conn) {
+            room.send(pl, { t: "item", icon: item ? ITEMS[item].icon : null, name: item ? ITEMS[item].name : null, rolling });
+          }
+        },
+        onHit: (id) => {
+          const pl = room.players[id];
+          if (pl?.conn) room.send(pl, { t: "hit" });
         },
         onFinish: (results) => {
           room.finishRace(results.map((r) => ({ ...r, time: formatTime(r.time) })));

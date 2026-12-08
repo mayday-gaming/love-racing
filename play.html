@@ -56,9 +56,15 @@
         <p id="steer-help" class="steer-help">Trascina a destra e sinistra</p>
       </div>
 
-      <div class="pedals">
-        <button id="brake" class="pedal-btn brake" type="button" aria-label="Freno">Freno</button>
-        <button id="gas" class="pedal-btn gas" type="button" aria-label="Gas">Gas</button>
+      <div class="controls">
+        <button id="use" class="use-btn" type="button" disabled>
+          <span class="use-icon" aria-hidden="true"></span>
+          <span class="use-label">Nessun oggetto</span>
+        </button>
+        <div class="pedals">
+          <button id="brake" class="pedal-btn brake" type="button" aria-label="Freno">Freno</button>
+          <button id="gas" class="pedal-btn gas" type="button" aria-label="Gas">Gas</button>
+        </div>
       </div>
 
       <div id="big" class="big" hidden aria-live="assertive"></div>
