@@ -119,13 +119,43 @@ function showJoinError(msg: string) {
 }
 
 async function goFullscreen() {
+  if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   try {
-    await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
     await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape");
   } catch {
-    /* iOS Safari: neither is supported, the rotate hint covers it */
+    /* not allowed here (iOS Safari): see the home-screen tip */
   }
 }
+
+const isLandscape = () => matchMedia("(orientation: landscape)").matches;
+const isStandalone = () =>
+  matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const canFullscreen = () => !!document.documentElement.requestFullscreen;
+
+// Browsers only grant fullscreen from a tap: once the phone is in landscape,
+// the first touch on the pad switches to fullscreen (Android and others).
+document.addEventListener(
+  "pointerdown",
+  () => {
+    if (document.body.classList.contains("is-playing") && isLandscape() && canFullscreen()) goFullscreen();
+  },
+  { capture: true },
+);
+
+// iPhone Safari has no fullscreen for pages: suggest "Add to Home Screen" once.
+const TIP_KEY = "love-racing:fs-tip";
+function maybeShowFullscreenTip() {
+  const ios = /iPhone|iPod/.test(navigator.userAgent);
+  if (!ios || isStandalone() || canFullscreen() || localStorage.getItem(TIP_KEY)) return;
+  if (isLandscape()) $("#fs-tip").hidden = false;
+}
+matchMedia("(orientation: landscape)").addEventListener("change", maybeShowFullscreenTip);
+$("#fs-tip-close").addEventListener("click", () => {
+  localStorage.setItem(TIP_KEY, "1");
+  $("#fs-tip").hidden = true;
+});
 
 // ---------------------------------------------------------------- connection
 
@@ -243,11 +273,13 @@ function onMessage(msg: ToController) {
 // ---------------------------------------------------------------- pad UI
 
 function showPad() {
+  document.body.classList.add("is-playing");
   editor.setActive(false);
   $("#join").hidden = true;
   $("#pad").hidden = false;
   updateRotateHint();
   keepAwake();
+  maybeShowFullscreenTip();
 }
 
 function updateRotateHint() {
@@ -467,6 +499,32 @@ document.addEventListener("visibilitychange", () => {
 });
 
 document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// Block zoom on the phone: pinch (iOS gesture events), double-tap, and
+// multi-touch pans. Inputs on the join form keep working normally.
+for (const ev of ["gesturestart", "gesturechange", "gestureend"]) {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    const scrollable = (e.target as Element | null)?.closest?.(".editor-rows, .editor-options");
+    if (e.touches.length > 1 || (document.body.classList.contains("is-playing") && !scrollable)) e.preventDefault();
+  },
+  { passive: false },
+);
+let lastTouchEnd = 0;
+document.addEventListener(
+  "touchend",
+  (e) => {
+    const now = Date.now();
+    const onPad = (e.target as Element | null)?.closest?.("#pad, #look-sheet, #result");
+    if (onPad && now - lastTouchEnd < 350) e.preventDefault(); // second tap of a double-tap
+    lastTouchEnd = now;
+  },
+  { passive: false },
+);
 
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));

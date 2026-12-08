@@ -2,11 +2,14 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#1D1A2E" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./favicon.svg" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Love Racing · Controller</title>
   </head>
   <body class="controller">
@@ -59,6 +62,11 @@
       </div>
 
       <div id="big" class="big" hidden aria-live="assertive"></div>
+
+      <div id="fs-tip" class="fs-tip" hidden>
+        <p>Per giocare a tutto schermo su iPhone: tocca <strong>Condividi</strong> e poi <strong>Aggiungi alla schermata Home</strong>, e apri Love Racing da lì.</p>
+        <button id="fs-tip-close" class="pill" type="button">Ok</button>
+      </div>
 
       <div id="result" class="result" hidden>
         <p id="result-place" class="result-place"></p>

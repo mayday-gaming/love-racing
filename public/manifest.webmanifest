@@ -1,0 +1,11 @@
+{
+  "name": "Love Racing · Controller",
+  "short_name": "Love Racing",
+  "start_url": "./play.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1d1a2e",
+  "theme_color": "#1d1a2e",
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
