@@ -9,7 +9,8 @@ export const BOT_NAME = "Cupido";
 
 /** Controller → screen */
 export type ToScreen =
-  | { t: "hello"; name: string; token?: string }
+  | { t: "hello"; name: string; token?: string; look?: unknown }
+  | { t: "look"; look: unknown }
   | { t: "input"; s: number; g: 0 | 1; b: 0 | 1 } // steer -1..1, gas, brake
   | { t: "ready"; v: boolean }
   | { t: "ping"; ts: number }

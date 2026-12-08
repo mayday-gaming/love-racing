@@ -2,6 +2,7 @@
 
 import type { Conn, Host } from "../shared/transport";
 import type { Participant } from "../game/sim/race";
+import { CUPIDO_LOOK, sanitizeLook, type Look } from "../shared/look";
 import {
   BOT_NAME,
   MAX_PLAYERS,
@@ -25,6 +26,7 @@ export interface PlayerState {
   brake: boolean;
   rtt: number | null;
   lastSeen: number;
+  look: Look;
 }
 
 /** A phone that stops talking for this long is shown as disconnected. */
@@ -76,8 +78,8 @@ export class GameRoom {
   participants(): Participant[] {
     return this.players.map((pl, p) =>
       pl?.conn
-        ? { id: p, name: pl.name, color: PLAYER_COLORS[p], bot: false }
-        : { id: p, name: BOT_NAME, color: PLAYER_COLORS[p], bot: true },
+        ? { id: p, name: pl.name, color: PLAYER_COLORS[p], bot: false, look: pl.look }
+        : { id: p, name: BOT_NAME, color: PLAYER_COLORS[p], bot: true, look: CUPIDO_LOOK },
     );
   }
 
@@ -98,7 +100,7 @@ export class GameRoom {
 
       if (!player) {
         if (msg.t !== "hello") return;
-        player = this.claimSlot(conn, msg.name, msg.token);
+        player = this.claimSlot(conn, msg.name, msg.token, msg.look);
         if (!player) {
           conn.send({ t: "error", code: "room_full" } satisfies ToController);
           setTimeout(() => conn.close(), 300);
@@ -126,6 +128,9 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
+        case "look":
+          player.look = sanitizeLook(msg.look, player.p);
+          break;
         case "rematch":
           if (this.phase === "results") this.startCountdown();
           break;
@@ -138,7 +143,7 @@ export class GameRoom {
     });
   }
 
-  private claimSlot(conn: Conn, rawName: string, token?: string): PlayerState | null {
+  private claimSlot(conn: Conn, rawName: string, token?: string, look?: unknown): PlayerState | null {
     let slot = token ? this.players.find((pl) => pl?.token === token) ?? null : null;
     const rejoin = !!slot;
 
@@ -162,6 +167,7 @@ export class GameRoom {
     slot.conn = conn;
     slot.name = cleanName(rawName || "") || `Pilota ${slot.p + 1}`;
     slot.lastSeen = performance.now();
+    if (look) slot.look = sanitizeLook(look, slot.p);
     if (!rejoin) slot.ready = false;
 
     this.send(slot, {
@@ -189,6 +195,7 @@ export class GameRoom {
       brake: false,
       rtt: null,
       lastSeen: 0,
+      look: sanitizeLook(null, p),
     };
   }
 

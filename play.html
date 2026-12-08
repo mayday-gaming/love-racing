@@ -29,8 +29,10 @@
           <button type="button" class="chip" data-name="Luca">Luca</button>
           <button type="button" class="chip" data-name="Nicole">Nicole</button>
         </div>
+        <h2 class="editor-title">Il tuo pilota</h2>
+        <div id="editor-slot"></div>
         <p id="join-error" class="join-error" role="alert"></p>
-        <button id="join-btn" class="btn btn-big" type="submit">Entra in griglia</button>
+        <div class="join-cta"><button id="join-btn" class="btn btn-big" type="submit">Entra in griglia</button></div>
       </form>
     </section>
 
@@ -40,6 +42,7 @@
         <span id="me" class="me"></span>
         <span id="phase" class="phase"></span>
         <span id="ping" class="pad-ping"></span>
+        <button id="edit-look" class="pill" type="button">Pilota</button>
         <button id="steer-mode" class="pill" type="button">Sterzo: touch</button>
         <button id="center" class="pill" type="button" hidden>Centra</button>
         <button id="ready" class="pill pill-ready" type="button">Sono pronto</button>
@@ -62,6 +65,15 @@
         <p id="result-detail" class="result-detail"></p>
         <button id="rematch" class="btn btn-big" type="button">Rivincita</button>
       </div>
+    </section>
+
+    <!-- driver editor during the lobby -->
+    <section id="look-sheet" class="look-sheet" hidden>
+      <header class="sheet-bar">
+        <h2>Il tuo pilota</h2>
+        <button id="look-save" class="pill pill-ready" type="button">Fatto</button>
+      </header>
+      <div id="sheet-slot" class="sheet-slot"></div>
     </section>
 
     <!-- overlays -->

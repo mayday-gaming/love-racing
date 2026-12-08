@@ -4,6 +4,8 @@ import "../shared/base.css";
 import "./controller.css";
 
 import { joinRoom, RoomNotFoundError, type Conn } from "../shared/transport";
+import { createEditor } from "./editor";
+import { defaultLook, sanitizeLook, type Look } from "../shared/look";
 import {
   clamp,
   cleanName,
@@ -18,6 +20,19 @@ import {
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 const NAME_KEY = "love-racing:name";
+const LOOK_KEY = "love-racing:look";
+
+function storedLook(): Look {
+  try {
+    const raw = localStorage.getItem(LOOK_KEY);
+    if (raw) return sanitizeLook(JSON.parse(raw), 0);
+  } catch {
+    /* ignore */
+  }
+  return defaultLook(0);
+}
+
+const editor = createEditor(storedLook(), (look) => localStorage.setItem(LOOK_KEY, JSON.stringify(look)));
 const tokenKey = (code: string) => `love-racing:token:${code}`;
 
 const SEND_EVERY_MS = 33; // ~30 Hz
@@ -125,7 +140,12 @@ async function connect(firstTime: boolean) {
     const conn = await joinRoom(state.code);
     if (state.leaving) return conn.close();
     attach(conn);
-    send({ t: "hello", name: state.name, token: sessionStorage.getItem(tokenKey(state.code)) ?? undefined });
+    send({
+      t: "hello",
+      name: state.name,
+      token: sessionStorage.getItem(tokenKey(state.code)) ?? undefined,
+      look: editor.look(),
+    });
   } catch (e) {
     if (firstTime) {
       btn.disabled = false;
@@ -223,6 +243,7 @@ function onMessage(msg: ToController) {
 // ---------------------------------------------------------------- pad UI
 
 function showPad() {
+  editor.setActive(false);
   $("#join").hidden = true;
   $("#pad").hidden = false;
   updateRotateHint();
@@ -246,6 +267,8 @@ function setPhase(phase: Phase, n?: number) {
   state.phase = phase;
   const big = $("#big");
   $("#ready").hidden = phase !== "lobby";
+  $("#edit-look").hidden = phase !== "lobby";
+  if (phase !== "lobby") closeLookSheet(false);
   window.clearTimeout(goTimer);
   big.classList.remove("is-go");
 
@@ -455,6 +478,24 @@ $("#leave").addEventListener("click", () => {
   location.href = url.toString();
 });
 
+function openLookSheet() {
+  $("#sheet-slot").append(editor.el);
+  $("#look-sheet").hidden = false;
+  editor.setActive(true);
+}
+
+function closeLookSheet(save: boolean) {
+  if ($("#look-sheet").hidden) return;
+  $("#look-sheet").hidden = true;
+  editor.setActive(false);
+  if (save) send({ t: "look", look: editor.look() });
+}
+
+$("#edit-look").addEventListener("click", openLookSheet);
+$("#look-save").addEventListener("click", () => closeLookSheet(true));
+
+$("#editor-slot").append(editor.el);
+editor.setActive(true);
 setupJoin();
 setupPedal($("#gas"), "gas");
 setupPedal($("#brake"), "brake");
