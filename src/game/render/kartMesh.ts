@@ -11,11 +11,11 @@ export type Mood = "grid" | "race" | "finish";
 export type Action = "wave" | "cheer" | "fist" | "lookBack" | "kiss";
 
 export interface KartMesh {
-  /** show a speech bubble with a face and an optional gesture */
-  say(text: string, expression: Expression, action?: Action, seconds?: number): void;
+  /** show a facial expression for a while, with an optional gesture */
+  react(expression: Expression, action?: Action, seconds?: number): void;
   act(action: Action): void;
-  /** true while a bubble is showing */
-  talking(): boolean;
+  /** true while a reaction is playing */
+  busy(): boolean;
   root: THREE.Group;
   /** floating name above the kart (hidden in its own driver's view) */
   tag: THREE.Sprite;
@@ -160,46 +160,6 @@ function proceduralChassis(look: Look, body: THREE.Group, root: THREE.Group): Ch
   };
 }
 
-function bubbleSprite(): { sprite: THREE.Sprite; draw(text: string): void } {
-  const c = document.createElement("canvas");
-  c.width = 640;
-  c.height = 200;
-  const ctx = c.getContext("2d")!;
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  sprite.renderOrder = 11;
-  sprite.visible = false;
-  sprite.position.y = 3.7;
-  return {
-    sprite,
-    draw(text) {
-      ctx.clearRect(0, 0, c.width, c.height);
-      ctx.font = "600 64px 'Rubik Variable', Rubik, system-ui, sans-serif";
-      const w = Math.min(620, ctx.measureText(text).width + 80);
-      const x = (c.width - w) / 2;
-      ctx.fillStyle = "#fffaf3";
-      ctx.strokeStyle = "#1d1a2e";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.roundRect(x, 10, w, 130, 60);
-      ctx.moveTo(c.width / 2 - 26, 136);
-      ctx.lineTo(c.width / 2, 186);
-      ctx.lineTo(c.width / 2 + 22, 136);
-      ctx.fill();
-      ctx.stroke();
-      // hide the stroke where the tail joins the bubble
-      ctx.fillRect(c.width / 2 - 22, 128, 42, 14);
-      ctx.fillStyle = "#1d1a2e";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, c.width / 2, 77, 590);
-      tex.needsUpdate = true;
-      sprite.scale.set(4.6 * (c.width / 640), 4.6 * (c.height / 640), 1);
-    },
-  };
-}
-
 export function buildKart(look: Look, name: string, tagColor: string): KartMesh {
   const root = new THREE.Group();
   const body = new THREE.Group(); // leans and bounces
@@ -227,12 +187,8 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
 
   const tag = nameTag(name, tagColor);
   root.add(tag);
-  const bubble = bubbleSprite();
-  root.add(bubble.sprite);
 
   const phase = Math.random() * 10;
-  let bubbleUntil = 0;
-  let bubbleStart = 0;
   let exprUntil = 0;
   let action: Action | null = null;
   let actionStart = 0;
@@ -249,29 +205,15 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
     root,
     tag,
     driver,
-    say(text, expression, a, seconds = 2.2) {
-      bubble.draw(text);
-      bubble.sprite.visible = true;
-      bubbleStart = clock;
-      bubbleUntil = clock + seconds;
+    react(expression, a, seconds = 2) {
       driver.setExpression(expression);
       exprUntil = clock + seconds;
       if (a) act(a);
     },
     act,
-    talking: () => clock < bubbleUntil,
+    busy: () => clock < exprUntil,
     update(k, t, mood) {
       clock = t;
-      // speech bubble: pop in, bob, then disappear; the name tag steps aside
-      const talking = t < bubbleUntil;
-      bubble.sprite.visible = talking;
-      tag.visible = !talking;
-      if (talking) {
-        const age = t - bubbleStart;
-        const pop = age < 0.25 ? 0.6 + (age / 0.25) * 0.5 : 1.1 - Math.min(0.1, (age - 0.25) * 0.6);
-        bubble.sprite.scale.set(4.6 * pop, 1.44 * pop, 1);
-        bubble.sprite.position.y = 3.7 + Math.sin(t * 5) * 0.05;
-      }
       if (t > exprUntil && exprUntil !== 0) {
         driver.setExpression(mood === "finish" ? "happy" : "normal");
         exprUntil = 0;
@@ -279,7 +221,7 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
       if (action && t > actionUntil) action = null;
       const speed = Math.abs(k.speed);
       root.position.set(k.x, 0, k.z);
-      root.rotation.y = -k.h;
+      root.rotation.y = -(k.h + k.spinVis);
 
       // body: lean out of turns, bounce off-road, tiny engine shake
       body.rotation.x = -k.steerVis * 0.07 * Math.min(1, speed / 10) - k.drift * 0.06;
