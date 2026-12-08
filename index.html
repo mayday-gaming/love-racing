@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1D1A2E" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Love Racing</title>
+  </head>
+  <body class="screen">
+    <header class="brand">
+      <h1 aria-label="Love Racing">
+        <span aria-hidden="true">L</span><svg class="brand-heart" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 35 3 18A9.5 9.5 0 0 1 20 6a9.5 9.5 0 0 1 17 12Z" /></svg><span aria-hidden="true">ve Racing</span>
+      </h1>
+    </header>
+
+    <main class="lobby">
+      <section class="join" aria-labelledby="join-title">
+        <h2 id="join-title" class="join-title">Inquadra il QR con il telefono</h2>
+        <div id="qr" class="qr" role="img" aria-label="Codice QR per entrare nella stanza"></div>
+        <p class="join-alt">oppure apri <a id="link" class="link" target="_blank" rel="noopener"></a> e inserisci il codice</p>
+        <div id="code" class="code" aria-live="polite"></div>
+      </section>
+
+      <section class="grid" aria-label="Griglia di partenza">
+        <div class="slot" data-p="0"></div>
+        <div class="slot" data-p="1"></div>
+      </section>
+    </main>
+
+    <footer id="hint" class="hint" aria-live="polite">Apro la stanza…</footer>
+
+    <div id="lights" class="lights" hidden aria-live="assertive">
+      <span class="light"></span><span class="light"></span><span class="light"></span>
+    </div>
+
+    <div id="race" class="race" hidden>
+      <p class="race-go">Via!</p>
+      <p class="race-note">La pista arriva nella tappa 2. Intanto sui telefoni gas, freno e sterzo arrivano qui in diretta.</p>
+      <button id="back" class="btn">Torna in griglia</button>
+    </div>
+
+    <div id="fatal" class="fatal" hidden>
+      <p id="fatal-msg"></p>
+      <button id="retry" class="btn">Riprova</button>
+    </div>
+
+    <script type="module" src="./src/screen/main.ts"></script>
+  </body>
+</html>

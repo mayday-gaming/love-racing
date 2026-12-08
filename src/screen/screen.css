@@ -1,0 +1,365 @@
+body.screen {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  overflow: hidden;
+  font-size: clamp(16px, 1.15vw, 24px);
+  /* faint asphalt grain */
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.035), transparent 40%),
+    var(--asphalt);
+}
+
+/* ---------- brand ---------- */
+
+.brand {
+  padding: 2.2vh 4vw 0;
+}
+
+.brand h1 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  font: 400 clamp(32px, 3.6vw, 72px) / 1 var(--display);
+  letter-spacing: 0.01em;
+}
+
+.brand-heart {
+  width: 0.78em;
+  height: 0.7em;
+  margin: 0 0.04em 0 0.06em;
+  fill: var(--p1);
+  transform: translateY(0.02em);
+}
+
+/* ---------- layout ---------- */
+
+.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
+  gap: 5vw;
+  align-items: center;
+  padding: 2vh 4vw;
+}
+
+/* ---------- join column ---------- */
+
+.join-title {
+  margin: 0 0 1.2rem;
+  font: 600 1.35rem/1.2 var(--body);
+}
+
+.qr {
+  width: min(30vh, 24vw);
+  aspect-ratio: 1;
+  padding: 1.1rem;
+  background: var(--line);
+  border-radius: 18px;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.join-alt {
+  margin: 1.4rem 0 0.6rem;
+  color: var(--muted);
+  max-width: 34ch;
+}
+
+.link {
+  color: var(--line);
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+  word-break: break-all;
+}
+
+.code {
+  display: flex;
+  gap: 0.18em;
+  font: 400 clamp(48px, 6vw, 120px) / 1 var(--display);
+  color: var(--sun);
+  min-height: 1em;
+}
+
+.code span {
+  display: inline-block;
+  min-width: 0.9em;
+  text-align: center;
+  padding-bottom: 0.08em;
+  border-bottom: 0.08em dashed rgba(255, 201, 60, 0.45);
+}
+
+/* ---------- starting grid ---------- */
+
+.grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3vw;
+  height: 100%;
+  min-height: 52vh;
+}
+
+.slot {
+  --c: var(--line);
+  position: relative;
+  align-self: start;
+  padding: 2.4rem 1.8rem 1.6rem;
+  min-height: 34vh;
+}
+
+/* Grid box painted on the asphalt: a top line with short side legs. */
+.slot::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 38%;
+  border: 0.45rem solid var(--c);
+  border-bottom: 0;
+  opacity: 0.9;
+  transition: border-color 0.3s;
+}
+
+/* Painted position number. */
+.slot::after {
+  content: attr(data-pos);
+  position: absolute;
+  right: 1.2rem;
+  bottom: 0.4rem;
+  font: 400 clamp(80px, 11vw, 220px) / 1 var(--display);
+  color: var(--c);
+  opacity: 0.09;
+  pointer-events: none;
+}
+
+.slot[data-p="1"] {
+  margin-top: 14vh; /* staggered like a real grid */
+}
+
+.slot.is-filled[data-p="0"] {
+  --c: var(--p1);
+}
+
+.slot.is-filled[data-p="1"] {
+  --c: var(--p2);
+}
+
+.slot-empty {
+  color: var(--muted);
+  max-width: 18ch;
+}
+
+.slot-empty strong {
+  display: block;
+  color: var(--line);
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.slot-name {
+  margin: 0;
+  font: 400 clamp(28px, 2.8vw, 56px) / 1.05 var(--display);
+  color: var(--c);
+  overflow-wrap: anywhere;
+}
+
+.slot-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0 1.4rem;
+  color: var(--muted);
+}
+
+.slot-status .dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.slot.is-online .slot-status .dot {
+  background: #5ee08a;
+}
+
+.slot.is-offline .slot-status .dot {
+  background: var(--danger);
+}
+
+.slot.is-ready .slot-status {
+  color: var(--line);
+}
+
+.ready-flag {
+  margin-left: auto;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--c);
+  color: var(--asphalt);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* Live controller readout */
+.telemetry {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  align-items: end;
+  gap: 1.4rem;
+}
+
+.wheel {
+  width: 4.2rem;
+  height: 4.2rem;
+  color: var(--c);
+  transition: transform 60ms linear;
+}
+
+.pedal {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pedal-bar {
+  width: 1.4rem;
+  height: 4.2rem;
+  border-radius: 6px;
+  background: var(--asphalt-3);
+  position: relative;
+  overflow: hidden;
+}
+
+.pedal-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0;
+  background: var(--fill, var(--line));
+  transition: height 60ms linear;
+}
+
+.pedal.is-on .pedal-bar::after {
+  height: 100%;
+}
+
+.pedal.gas {
+  --fill: #5ee08a;
+}
+
+.pedal.brake {
+  --fill: var(--danger);
+}
+
+.ping {
+  justify-self: end;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- footer hint ---------- */
+
+.hint {
+  padding: 0 4vw 3vh;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+/* ---------- start lights (the one big moment) ---------- */
+
+.lights {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4vw;
+  background: rgba(20, 17, 34, 0.92);
+}
+
+.light {
+  width: 13vw;
+  height: 13vw;
+  border-radius: 50%;
+  background: #3a3450;
+  box-shadow: inset 0 -0.6vw 0 rgba(0, 0, 0, 0.35);
+  transition: background 0.12s, box-shadow 0.12s;
+}
+
+.light.is-red {
+  background: #ff3b4f;
+  box-shadow: 0 0 6vw rgba(255, 59, 79, 0.55);
+}
+
+.lights.is-go .light {
+  background: #43e07d;
+  box-shadow: 0 0 6vw rgba(67, 224, 125, 0.6);
+}
+
+/* ---------- race placeholder ---------- */
+
+.race {
+  position: fixed;
+  left: 4vw;
+  right: 4vw;
+  bottom: 3vh;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 1.2rem 1.6rem;
+  background: var(--asphalt-2);
+  border-radius: 18px;
+}
+
+.race-go {
+  margin: 0;
+  font: 400 2.4rem/1 var(--display);
+  color: #43e07d;
+}
+
+.race-note {
+  margin: 0;
+  flex: 1;
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+/* ---------- fatal error ---------- */
+
+.fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  text-align: center;
+  background: var(--asphalt);
+}
+
+.fatal p {
+  max-width: 46ch;
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  body.screen {
+    overflow: auto;
+  }
+  .lobby {
+    grid-template-columns: 1fr;
+  }
+  .qr {
+    width: min(60vw, 260px);
+  }
+  .slot[data-p="1"] {
+    margin-top: 4rem;
+  }
+}
