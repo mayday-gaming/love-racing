@@ -1,0 +1,53 @@
+// Messages exchanged between the phones (controllers) and the screen (host).
+// The screen owns all game state; phones only send input and show status.
+
+export const MAX_PLAYERS = 2;
+
+export type Phase = "lobby" | "countdown" | "race";
+
+/** Controller → screen */
+export type ToScreen =
+  | { t: "hello"; name: string; token?: string }
+  | { t: "input"; s: number; g: 0 | 1; b: 0 | 1 } // steer -1..1, gas, brake
+  | { t: "ready"; v: boolean }
+  | { t: "ping"; ts: number }
+  | { t: "rtt"; ms: number };
+
+/** Screen → controller */
+export type ToController =
+  | { t: "welcome"; p: number; name: string; token: string; phase: Phase; ready: boolean }
+  | { t: "error"; code: "room_full" }
+  | { t: "pong"; ts: number }
+  | { t: "phase"; phase: Phase; n?: number }
+  | { t: "ready"; v: boolean };
+
+export const PLAYER_COLORS = ["#FF4F7B", "#2FD3C5"] as const;
+
+/** Room codes avoid look-alike characters (0/O, 1/I/L). */
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const CODE_LENGTH = 4;
+
+export function randomCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+export function normalizeCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
+}
+
+export function isValidCode(code: string): boolean {
+  return code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
+}
+
+export function cleanName(raw: string): string {
+  return raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 14);
+}
+
+export function randomToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}

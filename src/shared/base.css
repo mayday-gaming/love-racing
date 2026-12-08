@@ -1,0 +1,66 @@
+:root {
+  --asphalt: #1d1a2e;
+  --asphalt-2: #282340;
+  --asphalt-3: #352f52;
+  --line: #f6efe6;
+  --muted: #a49bc7;
+  --sun: #ffc93c;
+  --p1: #ff4f7b;
+  --p2: #2fd3c5;
+  --danger: #ff8a5c;
+  --display: "Bungee", "Impact", system-ui, sans-serif;
+  --body: "Rubik Variable", "Rubik", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--asphalt);
+  color: var(--line);
+  font-family: var(--body);
+  font-size: 18px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.btn {
+  font: 600 1rem/1 var(--body);
+  color: var(--asphalt);
+  background: var(--line);
+  border: 0;
+  border-radius: 999px;
+  padding: 0.85em 1.5em;
+  cursor: pointer;
+}
+
+.btn:focus-visible,
+a:focus-visible,
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
