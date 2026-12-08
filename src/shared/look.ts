@@ -27,6 +27,17 @@ export const BEARDS = [
   { id: "full", label: "Folta" },
 ] as const;
 
+/** Kenney Car Kit karts: id → main body colour (for the swatch). */
+export const KARTS = [
+  { id: "oodi", color: "#c0609f", label: "rosa" },
+  { id: "oopi", color: "#3f9a80", label: "smeraldo" },
+  { id: "oobi", color: "#8a6ad8", label: "lavanda" },
+  { id: "ooli", color: "#b98030", label: "senape" },
+  { id: "oozi", color: "#d99a7e", label: "pesca" },
+] as const;
+
+export type KartId = (typeof KARTS)[number]["id"];
+
 export const OUTFIT_COLORS = ["#ff4f7b", "#2fd3c5", "#ffc93c", "#7b6cff", "#3f8cff", "#43c46e", "#ff8a3c", "#f6efe6", "#2a2638"] as const;
 
 export type HairStyle = (typeof HAIR_STYLES)[number]["id"];
@@ -40,7 +51,7 @@ export interface Look {
   glasses: Glasses;
   beard: Beard;
   suit: string;
-  kart: string;
+  kart: KartId;
   /** only Cupido has wings */
   wings?: boolean;
 }
@@ -53,7 +64,7 @@ export function defaultLook(slot: number): Look {
     glasses: "none",
     beard: "none",
     suit: OUTFIT_COLORS[7],
-    kart: OUTFIT_COLORS[slot === 0 ? 0 : 1],
+    kart: slot === 0 ? "oodi" : "oopi",
   };
 }
 
@@ -64,7 +75,7 @@ export const CUPIDO_LOOK: Look = {
   glasses: "none",
   beard: "none",
   suit: "#f6efe6",
-  kart: "#ffb3c8",
+  kart: "oobi",
   wings: true,
 };
 
@@ -83,6 +94,6 @@ export function sanitizeLook(raw: unknown, slot: number): Look {
     glasses: pick(r.glasses, GLASSES.map((g) => g.id), d.glasses),
     beard: pick(r.beard, BEARDS.map((b) => b.id), d.beard),
     suit: pick(r.suit, OUTFIT_COLORS, d.suit),
-    kart: pick(r.kart, OUTFIT_COLORS, d.kart),
+    kart: pick(r.kart, KARTS.map((k) => k.id), d.kart),
   };
 }

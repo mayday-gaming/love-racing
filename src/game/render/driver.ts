@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { Look } from "../../shared/look";
 
 let gradient: THREE.Texture | null = null;
-function toonGradient(): THREE.Texture {
+export function toonGradient(): THREE.Texture {
   if (gradient) return gradient;
   const data = new Uint8Array([90, 175, 255]);
   const t = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);

@@ -12,6 +12,7 @@ import { Game } from "../game/game";
 import { formatTime, type Result } from "../game/sim/race";
 import { NO_INPUT } from "../game/sim/kart";
 import { audio } from "../game/audio";
+import { kartsLoaded, loadKarts } from "../game/render/models";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -223,6 +224,7 @@ function showResults(results: Result[]) {
 
 async function main() {
   $("#retry").addEventListener("click", () => location.reload());
+  loadKarts(); // fetch the kart models while players join
 
   let host: Host;
   try {
@@ -248,12 +250,15 @@ async function main() {
     game = null;
   };
 
-  room.onPhase((phase) => {
+  room.onPhase(async (phase) => {
     if (phase === "countdown") {
       // new race: build the world with karts on the grid, frozen until "Via!"
       stopGame();
       $("#results").hidden = true;
       $("#game").hidden = false;
+      // normally the models are long loaded by now; wait briefly if not
+      if (!kartsLoaded()) await Promise.race([loadKarts(), new Promise((r) => setTimeout(r, 2500))]);
+      if (room.phase !== "countdown" && room.phase !== "race") return;
       game = new Game({
         container: $("#game"),
         participants: room.participants(),
@@ -268,6 +273,7 @@ async function main() {
         },
       });
     } else if (phase === "race") {
+      if (!game) await loadKarts(); // still building the race: start once it exists
       game?.go();
       audio.beep(0);
       audio.play("race");

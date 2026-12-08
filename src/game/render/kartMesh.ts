@@ -4,6 +4,8 @@ import * as THREE from "three";
 import type { KartState } from "../sim/kart";
 import type { Look } from "../../shared/look";
 import { buildDriver, toon, type Driver } from "./driver";
+import { kartModel } from "./models";
+import { KARTS } from "../../shared/look";
 
 export type Mood = "grid" | "race" | "finish";
 
@@ -39,25 +41,48 @@ function nameTag(name: string, color: string): THREE.Sprite {
   return sprite;
 }
 
-export function buildKart(look: Look, name: string, tagColor: string): KartMesh {
-  const root = new THREE.Group();
-  const body = new THREE.Group(); // leans and bounces
-  root.add(body);
-  const paint = toon(look.kart);
+interface Chassis {
+  spin(angle: number): void;
+  steer(amount: number): void;
+  /** our own steering wheel (procedural kart only) */
+  wheelRing: THREE.Object3D | null;
+  /** where the driver sits */
+  seat: THREE.Vector3;
+}
+
+const KENNEY_SCALE = 2.05;
+
+/** Kenney kart model: faces +z in Kenney units; we turn it to +x and scale it up. */
+function kenneyChassis(model: THREE.Object3D, body: THREE.Group): Chassis {
+  const holder = new THREE.Group();
+  holder.rotation.y = Math.PI / 2;
+  holder.scale.setScalar(KENNEY_SCALE);
+  holder.add(model);
+  body.add(holder);
+  const wheels = ["front-left", "front-right", "back-left", "back-right"].map(
+    (n) => model.getObjectByName(`wheel-${n}`) ?? new THREE.Object3D(),
+  );
+  for (const w of wheels) w.rotation.order = "YXZ"; // steer about y, then roll about the axle
+  return {
+    spin(a) {
+      for (const w of wheels) w.rotation.x = a;
+    },
+    steer(s) {
+      wheels[0].rotation.y = -s * 0.45;
+      wheels[1].rotation.y = -s * 0.45;
+    },
+    wheelRing: null,
+    // Kenney's seat sits at (0, 0.277, -0.068) in model units
+    seat: new THREE.Vector3(-0.068 * KENNEY_SCALE, 0.277 * KENNEY_SCALE - 0.02, 0),
+  };
+}
+
+/** Fallback kart built from primitives (used until the models have loaded). */
+function proceduralChassis(look: Look, body: THREE.Group, root: THREE.Group): Chassis {
+  const paint = toon(KARTS.find((k) => k.id === look.kart)?.color ?? "#ff4f7b");
   const dark = toon("#2a2638");
   const cream = toon("#f6efe6");
 
-  // blob shadow
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.5, 20),
-    new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.25, depthWrite: false }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.35, 0.85, 1);
-  shadow.position.y = 0.07;
-  root.add(shadow);
-
-  // chassis: low floor, rounded tub, nose, side pods
   const floor = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.18, 1.3), dark);
   floor.position.y = 0.32;
   body.add(floor);
@@ -83,20 +108,6 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.55, 0.7), dark);
   seat.position.set(-0.78, 0.9, 0);
   body.add(seat);
-
-  // a little white heart on the nose
-  const heartMat = toon("#ffffff");
-  for (const side of [-1, 1]) {
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), heartMat);
-    lobe.position.set(1.2, 0.76, side * 0.07);
-    body.add(lobe);
-  }
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.16, 10), heartMat);
-  tip.rotation.z = Math.PI;
-  tip.position.set(1.2, 0.66, 0);
-  body.add(tip);
-
-  // rear wing
   const wing = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 1.6), paint);
   wing.position.set(-1.22, 1.15, 0);
   body.add(wing);
@@ -105,20 +116,11 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
     strut.position.set(-1.18, 0.92, side);
     body.add(strut);
   }
-
-  // steering wheel
   const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 14), dark);
   wheelRing.position.set(0.2, 1.0, 0);
   wheelRing.rotation.y = Math.PI / 2;
   body.add(wheelRing);
 
-  // driver in the seat
-  const driver = buildDriver(look);
-  driver.root.position.set(-0.42, 0.5, 0);
-  driver.root.scale.setScalar(0.95);
-  body.add(driver.root);
-
-  // wheels
   const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.42, 16);
   wheelGeo.rotateX(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.44, 8);
@@ -140,6 +142,42 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
     wheels.push(w);
     if (x > 0) front.push(pivot);
   }
+  return {
+    spin(a) {
+      for (const w of wheels) w.rotation.z = -a;
+    },
+    steer(s) {
+      for (const f of front) f.rotation.y = -s * 0.45;
+    },
+    wheelRing,
+    seat: new THREE.Vector3(-0.42, 0.5, 0),
+  };
+}
+
+export function buildKart(look: Look, name: string, tagColor: string): KartMesh {
+  const root = new THREE.Group();
+  const body = new THREE.Group(); // leans and bounces
+  root.add(body);
+
+  // blob shadow
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.5, 20),
+    new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.25, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(1.35, 0.85, 1);
+  shadow.position.y = 0.07;
+  root.add(shadow);
+
+  const model = kartModel(look.kart);
+  const chassis = model ? kenneyChassis(model, body) : proceduralChassis(look, body, root);
+  const wheelRing = chassis.wheelRing;
+
+  // driver in the seat
+  const driver = buildDriver(look);
+  driver.root.position.copy(chassis.seat);
+  driver.root.scale.setScalar(0.95);
+  body.add(driver.root);
 
   const tag = nameTag(name, tagColor);
   root.add(tag);
@@ -163,8 +201,8 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
         : Math.sin(t * 40 + phase) * (mood === "grid" ? 0.012 : 0.008 * Math.min(1, speed / 10));
       body.position.y = bump;
 
-      for (const w of wheels) w.rotation.z = -k.wheelSpin;
-      for (const f of front) f.rotation.y = -k.steerVis * 0.45;
+      chassis.spin(k.wheelSpin);
+      chassis.steer(k.steerVis);
 
       const d = driver;
       const steer = k.steerVis;
@@ -192,7 +230,7 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
         d.head.rotation.set(steer * 0.15, -steer * 0.35, 0);
         d.torso.position.y = bump * 0.5;
       }
-      wheelRing.rotation.x = mood === "race" ? steer * 0.8 : 0;
+      if (wheelRing) wheelRing.rotation.x = mood === "race" ? steer * 0.8 : 0;
 
       if (d.wings) {
         const flap = Math.sin(t * (mood === "race" ? 18 : 6) + phase) * 0.35;

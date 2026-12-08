@@ -2,12 +2,14 @@
 
 import * as THREE from "three";
 import { buildKart, type KartMesh } from "../game/render/kartMesh";
+import { loadKarts } from "../game/render/models";
 import type { KartState } from "../game/sim/kart";
 import {
   BEARDS,
   GLASSES,
   HAIR_COLORS,
   HAIR_STYLES,
+  KARTS,
   OUTFIT_COLORS,
   SKIN_TONES,
   type Look,
@@ -35,11 +37,13 @@ const COLOR_NAMES: Record<string, string> = {
 
 type Key = keyof Omit<Look, "wings">;
 
+type Option = string | { id: string; label: string; color?: string };
+
 interface Row {
   key: Key;
   label: string;
   kind: "chips" | "swatches";
-  options: readonly { id: string; label: string }[] | readonly string[];
+  options: readonly Option[];
 }
 
 const ROWS: Row[] = [
@@ -49,7 +53,7 @@ const ROWS: Row[] = [
   { key: "glasses", label: "Occhiali", kind: "chips", options: GLASSES },
   { key: "beard", label: "Barba", kind: "chips", options: BEARDS },
   { key: "suit", label: "Tuta", kind: "swatches", options: OUTFIT_COLORS },
-  { key: "kart", label: "Kart", kind: "swatches", options: OUTFIT_COLORS },
+  { key: "kart", label: "Kart", kind: "swatches", options: KARTS },
 ];
 
 export interface Editor {
@@ -74,16 +78,18 @@ export function createEditor(initial: Look, onChange?: (look: Look) => void): Ed
     const opts = group.querySelector(".editor-options") as HTMLElement;
     for (const o of row.options) {
       const value = typeof o === "string" ? o : o.id;
+      const swatchColor = typeof o === "string" ? o : (o.color ?? value);
+      const name = typeof o === "string" ? (COLOR_NAMES[value] ?? value) : o.label;
       const b = document.createElement("button");
       b.type = "button";
       b.dataset.value = value;
       if (row.kind === "swatches") {
         b.className = "swatch";
-        b.style.setProperty("--sw", value);
-        b.setAttribute("aria-label", `${row.label}: ${COLOR_NAMES[value] ?? value}`);
+        b.style.setProperty("--sw", swatchColor);
+        b.setAttribute("aria-label", `${row.label}: ${name}`);
       } else {
         b.className = "chip";
-        b.textContent = (o as { label: string }).label;
+        b.textContent = name;
       }
       b.addEventListener("click", () => {
         look = { ...look, [row.key]: value };
@@ -120,8 +126,8 @@ export function createEditor(initial: Look, onChange?: (look: Look) => void): Ed
   disc.rotation.x = -Math.PI / 2;
   scene.add(disc);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(3.6, 2.5, 3.6);
-  camera.lookAt(-0.1, 1.1, 0);
+  camera.position.set(3.9, 2.4, 3.9);
+  camera.lookAt(-0.1, 0.95, 0);
 
   const kartState: KartState = {
     x: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, hint: 0, s: 0, lateral: 0,
@@ -141,6 +147,7 @@ export function createEditor(initial: Look, onChange?: (look: Look) => void): Ed
     turntable.add(mesh.root);
   };
   rebuild();
+  loadKarts().then(rebuild); // swap in the Kenney kart once it has loaded
 
   // turntable angle at which the driver looks at the camera
   const FRONT = -Math.PI / 4 - 0.25;

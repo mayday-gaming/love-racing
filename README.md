@@ -55,6 +55,10 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 3. ✅ Chibi drivers you design on your phone, synthesised racing music and sound effects, drift smoke, hearts and confetti
 4. Next: Kenney kart models, tilt steering by default, drift boost, minimap, more tracks
 
+## Credits
+
+Kart models: [Car Kit](https://kenney.nl/assets/car-kit) by Kenney, CC0 (see `public/models/LICENSE-kenney.txt`).
+
 ## License
 
-[MIT](LICENSE)
+Code: [MIT](LICENSE)
