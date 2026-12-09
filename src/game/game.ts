@@ -474,6 +474,14 @@ export class Game {
     const w = this.opts.container.clientWidth;
     const h = this.opts.container.clientHeight;
 
+    if (this.race.running && !this.paused && !this.replay) this.recordHistory();
+
+    // replay of the finish: full screen, slow motion, from the side of the road
+    if (this.replay) {
+      this.renderReplay(now, w, h, t);
+      return;
+    }
+
     // presentation: one full-screen cinematic camera
     if (this.intro) {
       const it = (now - this.introStart) / 1000;
@@ -559,8 +567,9 @@ export class Game {
     if (this.race.done && !this.finished) {
       this.finished = true;
       audio.quietCars();
-      // let the celebration play before the standings slide in
-      setTimeout(() => this.opts.onFinish(this.race.results()), 4500);
+      // the photo finish in slow motion, then the standings slide in
+      const replayMs = this.startReplay(now);
+      setTimeout(() => this.opts.onFinish(this.race.results()), replayMs ? replayMs + 600 : 4500);
     }
   };
 
@@ -716,6 +725,75 @@ export class Game {
 
   private paused = false;
 
+  // ---- finish replay
+  private history: { time: number; karts: KartState[] }[] = [];
+  private replay: { from: number; to: number; start: number; speed: number; cam: THREE.PerspectiveCamera; label: HTMLElement } | null =
+    null;
+
+  private recordHistory() {
+    const last = this.history[this.history.length - 1];
+    if (last && this.race.time - last.time < 1 / 40) return;
+    this.history.push({ time: this.race.time, karts: this.race.racers.map((r) => ({ ...r.kart })) });
+    // keep a little more than the replay window around the winner's finish
+    const winner = this.race.racers.find((r) => r.finishTime !== null);
+    const keepFrom = winner ? winner.finishTime! - 4 : this.race.time - 6;
+    while (this.history.length > 2 && this.history[0].time < keepFrom) this.history.shift();
+  }
+
+  /** Start the slow-motion replay of the winner crossing the line. Returns its length (ms), or 0. */
+  private startReplay(now: number): number {
+    const winner = this.race.standings()[0];
+    if (this.race.battle || winner?.finishTime == null || this.history.length < 10) return 0;
+    const from = Math.max(this.history[0].time, winner.finishTime - 2.4);
+    const to = Math.min(this.history[this.history.length - 1].time, winner.finishTime + 1.1);
+    if (to - from < 1) return 0;
+    const speed = 0.5;
+    const cam = new THREE.PerspectiveCamera(42, 1, 0.3, 1500);
+    const track = this.race.track;
+    // on the verge a little before the line, clear of the arch's pillars
+    const side = track.pointAt(track.length - 24, track.halfWidth + 6);
+    cam.position.set(side.x, 1.8, side.z);
+    const label = document.createElement("div");
+    label.className = "replay-label mk";
+    label.textContent = "Replay";
+    this.hudLayer.classList.add("is-replay");
+    this.opts.container.append(label);
+    this.replay = { from, to, start: now, speed, cam, label };
+    return ((to - from) / speed) * 1000;
+  }
+
+  private renderReplay(now: number, w: number, h: number, t: number) {
+    const rp = this.replay!;
+    const rt = Math.min(rp.to, rp.from + ((now - rp.start) / 1000) * rp.speed);
+    // find the two snapshots around rt and blend
+    let i = this.history.findIndex((s) => s.time >= rt);
+    if (i <= 0) i = Math.max(1, this.history.length - 1);
+    const a = this.history[i - 1];
+    const b = this.history[i];
+    const u = b.time > a.time ? Math.min(1, Math.max(0, (rt - a.time) / (b.time - a.time))) : 0;
+    const winnerId = this.race.standings()[0].id;
+    let focus = new THREE.Vector3();
+    this.race.racers.forEach((r, j) => {
+      const ka = a.karts[j];
+      const kb = b.karts[j];
+      let dh = kb.h - ka.h;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      const k: KartState = { ...kb, x: ka.x + (kb.x - ka.x) * u, z: ka.z + (kb.z - ka.z) * u, y: ka.y + (kb.y - ka.y) * u, h: ka.h + dh * u };
+      this.karts.get(r.id)!.update(k, t, "race");
+      if (r.id === winnerId) focus = new THREE.Vector3(k.x, 1, k.z);
+    });
+    rp.cam.aspect = w / h;
+    rp.cam.updateProjectionMatrix();
+    rp.cam.lookAt(focus);
+    // a slow zoom as the winner goes by
+    rp.cam.fov = 42 - Math.min(14, Math.max(0, 30 - rp.cam.position.distanceTo(focus)) * 0.6);
+    rp.cam.updateProjectionMatrix();
+    this.renderer.setViewport(0, 0, w, h);
+    this.renderer.setScissor(0, 0, w, h);
+    this.particles.setViewportHeight(h * this.renderer.getPixelRatio());
+    this.renderer.render(this.scene, rp.cam);
+  }
+
   /** (Re)build the see-through ghost kart for a record lap. */
   private showGhost(g: GhostLap | null) {
     if (this.ghostMesh) this.scene.remove(this.ghostMesh.root);
@@ -804,6 +882,7 @@ export class Game {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.hudLayer.remove();
+    this.replay?.label.remove();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();

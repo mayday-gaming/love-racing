@@ -729,3 +729,25 @@
 .hud-count.is-go.pop {
   animation-duration: 1.1s;
 }
+
+/* ---------- finish replay ---------- */
+
+.hud-layer.is-replay {
+  display: none;
+}
+
+.replay-label {
+  position: absolute;
+  top: 4vh;
+  left: 4vw;
+  z-index: 3;
+  font-size: clamp(28px, 3vw, 56px);
+  color: var(--line);
+  animation: replay-blink 1.2s steps(2, jump-none) infinite;
+}
+
+@keyframes replay-blink {
+  50% {
+    opacity: 0.35;
+  }
+}

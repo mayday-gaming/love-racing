@@ -115,7 +115,11 @@ function setupJoin() {
     state.name = name;
     localStorage.setItem(NAME_KEY, name);
     goFullscreen();
+    // iOS asks for motion access only during a tap: this is the moment
+    const steer = localStorage.getItem(STEER_KEY) === "touch" ? "touch" : "tilt";
+    const tilt = setSteerMode(steer, false);
     await connect(true);
+    await tilt;
   });
 }
 
@@ -359,6 +363,8 @@ function setPhase(phase: Phase, n?: number) {
     big.hidden = true;
   } else if (phase === "countdown") {
     $("#phase").textContent = "Gas all'ultimo = partenza a razzo!";
+    // tilt: however you're holding the phone now is "straight"
+    if (state.steerMode === "tilt" && n === 3 && state.tiltNeutral !== null) state.tiltNeutral = state.tiltAngle;
     big.hidden = false;
     big.textContent = String(n ?? "");
     vibrate(40);
@@ -495,28 +501,37 @@ async function enableTilt(): Promise<boolean> {
   return true;
 }
 
-function setupSteerMode() {
+const STEER_KEY = "love-racing:steer";
+
+/** Tilt is the default; touch is remembered if someone prefers it. */
+async function setSteerMode(mode: "touch" | "tilt", remember: boolean) {
   const btn = $("#steer-mode");
   const help = $("#steer-help");
-  btn.addEventListener("click", async () => {
-    if (state.steerMode === "touch") {
-      if (!(await enableTilt())) {
-        help.textContent = "Inclinazione non disponibile su questo telefono";
-        return;
-      }
-      state.steerMode = "tilt";
-      btn.textContent = "Sterzo: inclina";
-      help.textContent = "Ruota il telefono come un volante";
-      $("#center").hidden = false;
-    } else {
-      window.removeEventListener("devicemotion", onMotion);
-      state.steerMode = "touch";
-      state.steer = 0;
-      btn.textContent = "Sterzo: touch";
-      help.textContent = "Trascina a destra e sinistra";
-      $("#center").hidden = true;
+  if (mode === "tilt") {
+    if (!(await enableTilt())) {
+      help.textContent = "Inclinazione non disponibile su questo telefono: trascina a destra e sinistra";
+      mode = "touch";
     }
-  });
+  }
+  if (mode === "tilt") {
+    state.steerMode = "tilt";
+    btn.textContent = "Sterzo: inclina";
+    help.textContent = "Ruota il telefono come un volante";
+    $("#center").hidden = false;
+  } else {
+    window.removeEventListener("devicemotion", onMotion);
+    state.steerMode = "touch";
+    state.steer = 0;
+    btn.textContent = "Sterzo: touch";
+    if (!help.textContent?.startsWith("Inclinazione")) help.textContent = "Trascina a destra e sinistra";
+    $("#center").hidden = true;
+  }
+  if (remember) localStorage.setItem(STEER_KEY, state.steerMode);
+}
+
+function setupSteerMode() {
+  const btn = $("#steer-mode");
+  btn.addEventListener("click", () => setSteerMode(state.steerMode === "touch" ? "tilt" : "touch", true));
   $("#center").addEventListener("click", () => {
     state.tiltNeutral = state.tiltAngle;
     vibrate(20);
