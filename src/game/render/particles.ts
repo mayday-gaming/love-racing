@@ -154,7 +154,7 @@ export class Particles {
 
 const CONFETTI = ["#ff4f7b", "#2fd3c5", "#ffc93c", "#7b6cff", "#f6efe6", "#43c46e"];
 
-export function burstHearts(p: Particles, x: number, z: number, color: string, n = 14) {
+export function burstHearts(p: Particles, x: number, z: number, color: string, n = 14, scale = 1) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     p.emit({
@@ -165,7 +165,7 @@ export function burstHearts(p: Particles, x: number, z: number, color: string, n
       vy: 4 + Math.random() * 3,
       vz: Math.sin(a) * 2.5,
       color,
-      size: 0.45 + Math.random() * 0.25,
+      size: (0.45 + Math.random() * 0.25) * scale,
       life: 1.4,
       gravity: 3,
       drag: 1.2,

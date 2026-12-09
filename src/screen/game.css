@@ -90,12 +90,16 @@
   inset: 0;
   z-index: 30;
   display: grid;
-  place-items: center;
-  background: rgba(20, 17, 34, 0.6);
+  align-items: center;
+  justify-items: end;
+  padding: 0 3vw;
+  pointer-events: none; /* the race keeps playing behind */
 }
 
 .results-card {
-  width: min(92vw, 760px);
+  pointer-events: auto;
+  width: min(44vw, 620px);
+  box-shadow: 0 2vw 5vw rgba(20, 17, 34, 0.5);
   padding: 2.4rem 2.6rem 2rem;
   background: var(--asphalt);
   border-radius: 24px;
@@ -224,7 +228,13 @@
 }
 
 .results:not([hidden]) .results-card {
-  animation: pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: slide-from-right 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+@keyframes slide-from-right {
+  from {
+    transform: translateX(120%);
+  }
 }
 
 .results:not([hidden]) .results-row {
@@ -458,4 +468,29 @@
   color: rgba(246, 239, 230, 0.7);
   font-size: 0.9rem;
   z-index: 1;
+}
+
+/* ---------- speed: wind streaks at the edges ---------- */
+
+.hud-wind {
+  position: absolute;
+  inset: -25%;
+  opacity: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 5deg,
+    rgba(255, 255, 255, 0.28) 5deg 5.5deg,
+    transparent 5.5deg 9deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 38%, black 70%);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 38%, black 70%);
+  animation: wind 0.24s steps(4) infinite;
+  transition: opacity 0.25s;
+}
+
+@keyframes wind {
+  to {
+    transform: rotate(9deg);
+  }
 }

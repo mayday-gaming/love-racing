@@ -31,8 +31,11 @@ interface View {
     time: HTMLElement;
     item: HTMLElement;
     petals: HTMLElement;
+    wind: HTMLElement;
   };
   shake: number;
+  /** performance.now() when this racer crossed the line (finish camera) */
+  finishedAt: number;
   bannerUntil: number;
 }
 
@@ -143,6 +146,7 @@ export class Game {
         <span class="hud-place"></span>
         <span class="hud-lap"></span>
       </div>
+      <div class="hud-wind" aria-hidden="true"></div>
       <div class="hud-item" aria-label="Oggetto"><span></span></div>
       <div class="hud-petals" hidden aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.35}s;--s:${0.7 + ((i * 13) % 10) / 10}"></i>`).join("")}</div>
       <div class="hud-face" aria-hidden="true"></div>
@@ -166,8 +170,10 @@ export class Game {
         time: q(".hud-time"),
         item: q(".hud-item"),
         petals: q(".hud-petals"),
+        wind: q(".hud-wind"),
       },
       shake: 0,
+      finishedAt: 0,
       bannerUntil: 0,
     };
     this.placeCamera(view, 1);
@@ -194,9 +200,23 @@ export class Game {
     const fx = Math.cos(k.h);
     const fz = Math.sin(k.h);
     const speed = Math.max(0, k.speed);
-    const back = 5.6 + speed * 0.045;
-    const target = new THREE.Vector3(k.x - fx * back, 2.3 + speed * 0.012, k.z - fz * back);
-    const look = new THREE.Vector3(k.x + fx * 6, 1.0, k.z + fz * 6);
+    let target: THREE.Vector3;
+    let look: THREE.Vector3;
+    if (v.finishedAt) {
+      // finish camera: swing round to the front and orbit the celebrating driver
+      const age = (performance.now() - v.finishedAt) / 1000;
+      // start behind (h + π), swing round to the front within ~1.5 s, then keep orbiting slowly
+      const swing = Math.min(1, age / 1.5);
+      const a = k.h + Math.PI - swing * (Math.PI - 0.55) + Math.max(0, age - 1.5) * 0.22;
+      const dist = 6.5;
+      target = new THREE.Vector3(k.x + Math.cos(a) * dist, 2.4, k.z + Math.sin(a) * dist);
+      look = new THREE.Vector3(k.x + fx * 1.5, 1.4, k.z + fz * 1.5);
+      snap = Math.max(snap, 0.12);
+    } else {
+      const back = 5.6 + speed * 0.04;
+      target = new THREE.Vector3(k.x - fx * back, 2.2 + speed * 0.01, k.z - fz * back);
+      look = new THREE.Vector3(k.x + fx * 6, 1.0, k.z + fz * 6);
+    }
     v.camPos.lerp(target, snap);
     v.camLook.lerp(look, snap);
     v.camera.position.copy(v.camPos);
@@ -205,7 +225,7 @@ export class Game {
       v.camera.position.y += (Math.random() - 0.5) * v.shake;
     }
     v.camera.lookAt(v.camLook);
-    const fov = 60 + speed * 0.55 + (k.boost > 0 ? 10 : 0);
+    const fov = v.finishedAt ? 55 : 60 + speed * 0.45 + (k.boost > 0 ? 9 : 0);
     if (Math.abs(v.camera.fov - fov) > 0.1) {
       v.camera.fov += (fov - v.camera.fov) * snap;
       v.camera.updateProjectionMatrix();
@@ -318,7 +338,10 @@ export class Game {
       }
       const v = this.views.find((x) => x.racer.id === e.id);
       if (!v) continue;
-      if (e.type === "finish") this.banner(v, `Arrivato! ${ordinal(place)}`, 60000);
+      if (e.type === "finish") {
+        v.finishedAt = now;
+        this.banner(v, `Arrivato! ${ordinal(place)}`, 3000);
+      }
       else if (e.lap === this.race.totalLaps) this.banner(v, "Ultimo giro!");
       else this.banner(v, `Giro ${e.lap}`);
     }
@@ -391,6 +414,9 @@ export class Game {
       v.shake = Math.max(0, v.shake - dt * 1.5);
       this.renderItemSlot(v, now);
       v.els.petals.hidden = !(r.petalsUntil > this.race.time);
+      // wind streaks at the screen edges when going fast
+      const wind = v.finishedAt ? 0 : Math.max(0, Math.min(0.85, (r.kart.speed - 24) / 18 + (r.kart.boost > 0 ? 0.35 : 0)));
+      v.els.wind.style.opacity = wind.toFixed(2);
       const placeText = ordinal(this.race.place(r));
       if (v.els.place.textContent !== placeText) {
         if (v.els.place.textContent) {
@@ -409,7 +435,8 @@ export class Game {
     if (this.race.done && !this.finished) {
       this.finished = true;
       audio.quietCars();
-      setTimeout(() => this.opts.onFinish(this.race.results()), 1200);
+      // let the celebration play before the standings slide in
+      setTimeout(() => this.opts.onFinish(this.race.results()), 4500);
     }
   };
 
@@ -423,6 +450,7 @@ export class Game {
       span.textContent = r.item ? ITEMS[r.item].icon : "";
     }
     v.els.item.classList.toggle("is-rolling", !!r.rollUntil);
+    v.els.item.hidden = r.finishTime !== null;
     v.els.item.classList.toggle("is-full", !!r.item);
   }
 
@@ -528,7 +556,7 @@ export class Game {
 
     const next = this.confettiAt.get(r.id);
     if (next !== undefined && now > next && r.finishTime !== null && now - next < 6000) {
-      burstHearts(this.particles, k.x, k.z, r.color, 6);
+      burstHearts(this.particles, k.x, k.z, r.color, 5, 0.55);
       this.confettiAt.set(r.id, now + 700);
     }
   }
