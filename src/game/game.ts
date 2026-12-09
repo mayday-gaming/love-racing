@@ -26,7 +26,8 @@ interface View {
   els: {
     place: HTMLElement;
     lap: HTMLElement;
-    speed: HTMLElement;
+    count: HTMLElement;
+    dots: Map<number, SVGCircleElement>;
     banner: HTMLElement;
     time: HTMLElement;
     item: HTMLElement;
@@ -71,6 +72,7 @@ export class Game {
   private itemsRender: ItemsRender;
   private itemState = new Map<number, string>();
   private intro: Intro | null = null;
+  private countTimer: number | undefined;
   private introStart = 0;
   private lights: TrafficLight;
   /** when each human started holding gas before the start (rocket start) */
@@ -141,18 +143,29 @@ export class Game {
     hud.className = "hud";
     hud.style.setProperty("--c", racer.color);
     hud.innerHTML = `
-      <div class="hud-top">
-        <span class="hud-name"></span>
-        <span class="hud-place"></span>
-        <span class="hud-lap"></span>
-      </div>
       <div class="hud-wind" aria-hidden="true"></div>
-      <div class="hud-item" aria-label="Oggetto"><span></span></div>
       <div class="hud-petals" hidden aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.35}s;--s:${0.7 + ((i * 13) % 10) / 10}"></i>`).join("")}</div>
+      <div class="hud-item" aria-label="Oggetto"><span></span></div>
+      <div class="hud-time mk"></div>
+      ${this.minimapSvg()}
+      <div class="hud-count mk" hidden aria-live="assertive"></div>
+      <div class="hud-banner mk" hidden></div>
       <div class="hud-face" aria-hidden="true"></div>
-      <div class="hud-banner" hidden></div>
-      <div class="hud-bottom"><span class="hud-time"></span><span class="hud-speed"></span></div>`;
+      <div class="hud-lap mk">
+        <svg class="flag" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v19" stroke="#1d1a2e" stroke-width="2.5" stroke-linecap="round"/><path d="M6 4h14v10H6z" fill="#fff" stroke="#1d1a2e" stroke-width="1.5"/><path d="M6 4h3.5v3.3H6zM13 4h3.5v3.3H13zM9.5 7.3H13v3.4H9.5zM16.5 7.3H20v3.4h-3.5zM6 10.7h3.5V14H6zM13 10.7h3.5V14H13z" fill="#1d1a2e"/></svg>
+        <span class="lap-n"></span><span class="lap-of"></span>
+      </div>
+      <div class="hud-standing">
+        <span class="hud-place mk"></span>
+        <span class="hud-name"></span>
+      </div>`;
     (hud.querySelector(".hud-name") as HTMLElement).textContent = racer.name;
+    // your own dot: bigger and drawn on top
+    const me = hud.querySelector(`.map-dot[data-id="${racer.id}"]`);
+    if (me) {
+      me.classList.add("is-me");
+      me.parentNode?.appendChild(me);
+    }
     this.hudLayer.append(hud);
     const q = (s: string) => hud.querySelector(s) as HTMLElement;
     const view: View = {
@@ -165,7 +178,10 @@ export class Game {
       els: {
         place: q(".hud-place"),
         lap: q(".hud-lap"),
-        speed: q(".hud-speed"),
+        count: q(".hud-count"),
+        dots: new Map(
+          [...hud.querySelectorAll<SVGCircleElement>(".map-dot")].map((c) => [Number(c.dataset.id), c] as const),
+        ),
         banner: q(".hud-banner"),
         time: q(".hud-time"),
         item: q(".hud-item"),
@@ -264,11 +280,47 @@ export class Game {
   setLights(lit: number) {
     this.endIntro();
     this.lights.set(lit, false);
+    this.showCount(String(4 - lit), false);
+  }
+
+  /** Big "3, 2, 1, VIA!" in the middle of every view. */
+  private showCount(text: string, go: boolean) {
+    for (const v of this.views) {
+      const el = v.els.count;
+      el.textContent = text;
+      el.hidden = false;
+      el.classList.toggle("is-go", go);
+      el.classList.remove("pop");
+      void el.offsetWidth;
+      el.classList.add("pop");
+    }
+    window.clearTimeout(this.countTimer);
+    this.countTimer = window.setTimeout(() => this.views.forEach((v) => (v.els.count.hidden = true)), go ? 1100 : 900);
+  }
+
+  /** Track outline for the minimap, in world units (x right, z down). */
+  private minimapSvg(): string {
+    const pts = this.race.track.samples;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of pts) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+    }
+    const pad = 18;
+    const d = pts.filter((_, i) => i % 3 === 0).map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.z.toFixed(1)}`).join("") + "Z";
+    const start = pts[0];
+    const dots = this.race.racers
+      .map((r) => `<circle class="map-dot" data-id="${r.id}" r="9" fill="${r.color}" />`)
+      .join("");
+    return `<svg class="hud-map" viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + pad * 2} ${maxZ - minZ + pad * 2}" aria-hidden="true">
+      <path d="${d}" class="map-edge" /><path d="${d}" class="map-road" />
+      <circle cx="${start.x}" cy="${start.z}" r="6" class="map-start" />${dots}</svg>`;
   }
 
   go() {
     this.endIntro();
     this.lights.set(3, true);
+    this.showCount("VIA!", true);
     setTimeout(() => this.lights.set(0, false), 2500);
     this.race.start();
     // rocket start: gas pressed just before the green light
@@ -392,9 +444,9 @@ export class Game {
       this.renderer.render(this.scene, v.camera);
 
       // face cam in the bottom-left corner of this view
-      const size = Math.round(Math.min(vh * 0.27, 210));
-      const fx = Math.round(w * 0.024);
-      const fy = Math.round(y + vh * 0.11);
+      const size = Math.round(Math.min(vh * 0.24, 190));
+      const fx = Math.round(w * 0.022);
+      const fy = Math.round(y + vh * 0.05);
       const head = this.karts.get(v.racer.id)!.driver.head;
       const hp = head.getWorldPosition(new THREE.Vector3());
       const kh = v.racer.kart.h;
@@ -407,7 +459,7 @@ export class Game {
         width: `${size}px`,
         height: `${size}px`,
         left: `${fx}px`,
-        bottom: `${vh * 0.11}px`,
+        bottom: `${vh * 0.05}px`,
       });
 
       const r = v.racer;
@@ -417,18 +469,26 @@ export class Game {
       // wind streaks at the screen edges when going fast
       const wind = v.finishedAt ? 0 : Math.max(0, Math.min(0.85, (r.kart.speed - 24) / 18 + (r.kart.boost > 0 ? 0.35 : 0)));
       v.els.wind.style.opacity = wind.toFixed(2);
-      const placeText = ordinal(this.race.place(r));
-      if (v.els.place.textContent !== placeText) {
-        if (v.els.place.textContent) {
+      const place = this.race.place(r);
+      if (v.els.place.dataset.place !== String(place)) {
+        if (v.els.place.dataset.place) {
           v.els.place.classList.remove("bump");
           void v.els.place.offsetWidth;
           v.els.place.classList.add("bump");
         }
-        v.els.place.textContent = placeText;
+        v.els.place.dataset.place = String(place);
+        v.els.place.innerHTML = `<b>${place}</b><i>°</i>`;
       }
-      v.els.lap.textContent = `Giro ${this.race.displayLap(r)}/${this.race.totalLaps}`;
-      v.els.speed.textContent = `${Math.round(Math.max(0, r.kart.speed) * 3.6)} km/h`;
+      const lap = this.race.displayLap(r);
+      (v.els.lap.querySelector(".lap-n") as HTMLElement).textContent = String(lap);
+      (v.els.lap.querySelector(".lap-of") as HTMLElement).textContent = `/${this.race.totalLaps}`;
+      v.els.lap.classList.toggle("is-final", lap === this.race.totalLaps && this.race.running);
       v.els.time.textContent = formatTime(r.finishTime ?? this.race.time);
+      for (const o of this.race.racers) {
+        const dot = v.els.dots.get(o.id);
+        dot?.setAttribute("cx", o.kart.x.toFixed(1));
+        dot?.setAttribute("cy", o.kart.z.toFixed(1));
+      }
       if (!v.els.banner.hidden && now > v.bannerUntil) v.els.banner.hidden = true;
     });
 
