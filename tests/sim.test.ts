@@ -106,3 +106,10 @@ test("a human can fire an item with the use button", () => {
   assert.equal(h.item, null);
   assert.equal(race.items.projectiles.length, 1);
 });
+
+test("the Scanno lake sits inside the loop, clear of the road and the cycle path", async () => {
+  const { lakeOutline } = await import("../src/game/sim/scenery.ts");
+  let minD = Infinity;
+  for (const [x, z] of lakeOutline(track.def)) minD = Math.min(minD, Math.abs(track.project(x, z).lateral));
+  assert.ok(minD > track.limit + 6, `lake edge only ${minD.toFixed(1)} m from the centre line`);
+});

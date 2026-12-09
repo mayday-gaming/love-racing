@@ -27,6 +27,8 @@ export interface TrackDef {
   points: [number, number][];
   /** road width in metres */
   width: number;
+  /** the heart-shaped lake in the infield: centre, size and rotation (radians) */
+  lake: { x: number; z: number; size: number; rot: number };
 }
 
 function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -169,10 +171,14 @@ export class Track {
   }
 }
 
-/** The first track: a lakeside loop with a hairpin, an esse and a long straight. */
+/**
+ * The first track, inspired by Lago di Scanno (Abruzzo): a loop around the
+ * heart-shaped lake, with a hairpin, an esse and a long straight.
+ */
 export const HEART_LAKE: TrackDef = {
-  name: "Lago del Cuore",
+  name: "Lago di Scanno",
   width: 15,
+  lake: { x: 4, z: 88, size: 125, rot: -0.4 },
   points: [
     [0, 0],
     [70, 0],

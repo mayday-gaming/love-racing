@@ -21,6 +21,8 @@ const ODDS: Record<ItemKind, number>[] = [
 ];
 
 export const ROLL_TIME = 1.3;
+/** where the lakeside cycle path crosses the road, as a fraction of the lap */
+export const BIKE_CROSSING = 0.57;
 const BOX_RESPAWN = 3;
 const SPIN_TIME = 1.3;
 
@@ -91,7 +93,7 @@ export type ItemEvent =
   | { type: "pickup"; id: number }
   | { type: "got"; id: number; item: ItemKind }
   | { type: "use"; id: number; item: ItemKind }
-  | { type: "hit"; id: number; by: number | null; cause: "arrow" | "heart" | "choco" | "swan" }
+  | { type: "hit"; id: number; by: number | null; cause: "arrow" | "heart" | "choco" | "swan" | "bike" }
   | { type: "blocked"; id: number }
   | { type: "boostpad"; id: number };
 
@@ -115,6 +117,10 @@ export class Items {
   pads: BoostPad[] = [];
   puddles: Puddle[] = [];
   swans: Swan[] = [];
+  /** cyclists using the bike crossing (Scanno's lakeside cycle path) */
+  bikes: Swan[] = [];
+  /** where the cycle path crosses the road */
+  crossingS = 0;
   events: ItemEvent[] = [];
 
   constructor(private track: Track, private rand: () => number = Math.random) {
@@ -154,6 +160,14 @@ export class Items {
     ]) {
       this.swans.push({ s: near + ds, phase, x: 0, z: 0, h: 0 });
     }
+    // cyclists crossing the road between the lakeside path and the village
+    this.crossingS = L * BIKE_CROSSING;
+    for (const [ds, phase] of [
+      [-1.2, 0],
+      [1.2, 3.4],
+    ]) {
+      this.bikes.push({ s: this.crossingS + ds, phase, x: 0, z: 0, h: 0 });
+    }
     this.moveSwans(0);
   }
 
@@ -170,6 +184,21 @@ export class Items {
       sw.x = p.x;
       sw.z = p.z;
       sw.h = Math.atan2(t.tx * dir, -t.tz * dir);
+    }
+    for (const b of this.bikes) {
+      // pedal across, wait a while on the far side, come back
+      const cycle = (time * 0.075 + b.phase / (Math.PI * 2)) % 1;
+      const out = cycle < 0.5;
+      const local = out ? cycle * 2 : (cycle - 0.5) * 2; // 0..1 within each half
+      const moving = Math.min(1, Math.max(0, (local - 0.45) / 0.4)); // waits, then crosses
+      const from = this.track.limit + 4;
+      const lat = out ? -from + moving * from * 2 : from - moving * from * 2;
+      const p = this.track.pointAt(b.s, lat);
+      const t = this.track.at(b.s);
+      const dir = out ? 1 : -1;
+      b.x = p.x;
+      b.z = p.z;
+      b.h = Math.atan2(t.tx * dir, -t.tz * dir);
     }
   }
 
@@ -220,6 +249,9 @@ export class Items {
       // swans
       for (const sw of this.swans) {
         if (k.spin <= 0 && (sw.x - k.x) ** 2 + (sw.z - k.z) ** 2 < 1.9 ** 2) this.hit(h, null, "swan", 0.8);
+      }
+      for (const b of this.bikes) {
+        if (k.spin <= 0 && (b.x - k.x) ** 2 + (b.z - k.z) ** 2 < 1.8 ** 2) this.hit(h, null, "bike", 0.8);
       }
     }
 
@@ -283,7 +315,7 @@ export class Items {
     this.traps = this.traps.filter((t) => t.age >= 0 && t.age < 60);
   }
 
-  private hit(h: Holder, by: number | null, cause: "arrow" | "heart" | "choco" | "swan", time: number) {
+  private hit(h: Holder, by: number | null, cause: "arrow" | "heart" | "choco" | "swan" | "bike", time: number) {
     if (h.kart.shield > 0) {
       h.kart.shield = 0; // the shield takes the hit
       this.events.push({ type: "blocked", id: h.id });
