@@ -22,13 +22,45 @@ export interface Projection {
   lateral: number;
 }
 
+export type Theme = "scanno" | "lochness" | "skye";
+export type CrosserKind = "swan" | "bike" | "nessie" | "sheep" | "cow";
+
+/** Something that crosses the road now and then (a hazard). */
+export interface CrosserDef {
+  kind: CrosserKind;
+  /** where, as a fraction of the lap */
+  at: number;
+  /** offsets along the track of each one (metres), e.g. [0, 9] for two */
+  offsets: number[];
+  /** seconds for a full there-and-back */
+  period: number;
+  /** share of each crossing spent waiting at the roadside (0..1) */
+  wait: number;
+  /** how far beyond the road edge they go (metres past the hedge) */
+  beyond: number;
+  /** collision radius and spin-out time */
+  radius: number;
+  spin: number;
+}
+
 export interface TrackDef {
+  id: string;
   name: string;
+  /** one line for the track picker */
+  blurb: string;
+  theme: Theme;
   points: [number, number][];
   /** road width in metres */
   width: number;
-  /** the heart-shaped lake in the infield: centre, size and rotation (radians) */
-  lake: { x: number; z: number; size: number; rot: number };
+  /** a lake in the infield: centre, size and rotation (radians) — Scanno's heart */
+  lake?: { x: number; z: number; size: number; rot: number };
+  /** item box rows, as fractions of the lap */
+  boxes: number[];
+  /** turbo pads: [fraction, lateral] */
+  pads: [number, number][];
+  /** mud: [fraction, lateral] */
+  puddles: [number, number][];
+  crossers: CrosserDef[];
 }
 
 function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -176,9 +208,28 @@ export class Track {
  * heart-shaped lake, with a hairpin, an esse and a long straight.
  */
 export const HEART_LAKE: TrackDef = {
+  id: "scanno",
   name: "Lago di Scanno",
+  blurb: "Il lago a cuore d'Abruzzo, con la ciclabile e i cigni",
+  theme: "scanno",
   width: 15,
   lake: { x: 4, z: 88, size: 125, rot: -0.4 },
+  boxes: [0.17, 0.5, 0.78],
+  pads: [
+    [0.06, 0],
+    [0.35, -3],
+    [0.64, 3],
+    [0.9, 0],
+  ],
+  puddles: [
+    [0.27, 3.5],
+    [0.45, -3.8],
+    [0.71, -2.5],
+  ],
+  crossers: [
+    { kind: "swan", at: 0.3881, offsets: [0, 9], period: 9.1, wait: 0.15, beyond: 3, radius: 1.9, spin: 0.8 },
+    { kind: "bike", at: 0.57, offsets: [-1.2, 1.2], period: 13.3, wait: 0.45, beyond: 4, radius: 1.8, spin: 0.8 },
+  ],
   points: [
     [0, 0],
     [70, 0],

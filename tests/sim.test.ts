@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { HEART_LAKE, Track } from "../src/game/sim/track.ts";
 import { Race, STEP } from "../src/game/sim/race.ts";
 import { defaultLook } from "../src/shared/look.ts";
+import { TRACKS } from "../src/game/sim/tracks.ts";
 
 const track = new Track(HEART_LAKE);
 
@@ -113,3 +114,39 @@ test("the Scanno lake sits inside the loop, clear of the road and the cycle path
   for (const [x, z] of lakeOutline(track.def)) minD = Math.min(minD, Math.abs(track.project(x, z).lateral));
   assert.ok(minD > track.limit + 6, `lake edge only ${minD.toFixed(1)} m from the centre line`);
 });
+
+for (const def of TRACKS) {
+  test(`${def.name}: a clean loop that bots can finish`, () => {
+    const t = new Track(def);
+    assert.ok(t.length > 600 && t.length < 1300, `length ${t.length}`);
+    const n = t.samples.length;
+    const minGap = def.width + 4;
+    for (let i = 0; i < n; i += 3) {
+      for (let j = i + 3; j < n; j += 3) {
+        const along = Math.min(j - i, n - (j - i)) * t.step;
+        if (along < 60) continue;
+        const a = t.samples[i];
+        const b = t.samples[j];
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        assert.ok(d > minGap, `${def.id}: sections ${i} and ${j} only ${d.toFixed(1)} m apart`);
+      }
+    }
+    let seed = 7;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const race = new Race(t, [
+      { id: 0, name: "A", color: "#f00", bot: true, look: defaultLook(0) },
+      { id: 1, name: "B", color: "#0f0", bot: true, look: defaultLook(1) },
+    ], 2, rand);
+    race.start();
+    let off = 0, ticks = 0;
+    while (!race.done && race.time < 300) {
+      race.update(STEP, () => ({ steer: 0, gas: false, brake: false }));
+      if (race.racers[0].kart.offRoad) off++;
+      ticks++;
+    }
+    console.log(def.id, "length", t.length.toFixed(0), "2 laps", race.time.toFixed(1), "s, off-road", (off / ticks).toFixed(3));
+    assert.ok(race.done, `${def.id}: race should end`);
+    for (const r of race.results()) assert.ok(r.time !== null, `${def.id}: ${r.name} finished`);
+    assert.ok(off / ticks < 0.1, `${def.id}: bot mostly on the road`);
+  });
+}

@@ -29,7 +29,7 @@ export function heartOutline(size: number, n = 160): [number, number][] {
 
 /** The lake outline in world coordinates. */
 export function lakeOutline(def: TrackDef, n = 160): [number, number][] {
-  const { x, z, size, rot } = def.lake;
+  const { x, z, size, rot } = def.lake!;
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   return heartOutline(size, n).map(([hx, hz]) => [x + hx * c - hz * s, z + hx * s + hz * c]);
@@ -37,7 +37,7 @@ export function lakeOutline(def: TrackDef, n = 160): [number, number][] {
 
 /** Unit vector from the lake centre towards the heart's point. */
 export function lakeTipDir(def: TrackDef): [number, number] {
-  return [-Math.sin(def.lake.rot), Math.cos(def.lake.rot)];
+  return [-Math.sin(def.lake!.rot), Math.cos(def.lake!.rot)];
 }
 
 export function insidePolygon(x: number, z: number, poly: [number, number][]): boolean {

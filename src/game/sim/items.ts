@@ -1,7 +1,7 @@
 // Mario Kart–style items and track hazards, love edition. Pure logic.
 
 import type { KartState } from "./kart";
-import type { Track } from "./track";
+import type { CrosserDef, CrosserKind, Track } from "./track";
 
 export type ItemKind = "turbo" | "arrow" | "heart" | "choco" | "shield" | "petals";
 
@@ -21,8 +21,6 @@ const ODDS: Record<ItemKind, number>[] = [
 ];
 
 export const ROLL_TIME = 1.3;
-/** where the lakeside cycle path crosses the road, as a fraction of the lap */
-export const BIKE_CROSSING = 0.57;
 const BOX_RESPAWN = 3;
 const SPIN_TIME = 1.3;
 
@@ -67,13 +65,18 @@ export interface Puddle {
   r: number;
 }
 
-export interface Swan {
-  /** centre of its crossing path */
+export interface Crosser {
+  def: CrosserDef;
+  kind: CrosserKind;
+  /** where it crosses, along the track */
   s: number;
   phase: number;
   x: number;
   z: number;
+  /** heading while walking */
   h: number;
+  lateral: number;
+  moving: boolean;
 }
 
 /** Per-racer item state. */
@@ -93,7 +96,7 @@ export type ItemEvent =
   | { type: "pickup"; id: number }
   | { type: "got"; id: number; item: ItemKind }
   | { type: "use"; id: number; item: ItemKind }
-  | { type: "hit"; id: number; by: number | null; cause: "arrow" | "heart" | "choco" | "swan" | "bike" }
+  | { type: "hit"; id: number; by: number | null; cause: "arrow" | "heart" | "choco" | CrosserKind }
   | { type: "blocked"; id: number }
   | { type: "boostpad"; id: number };
 
@@ -116,95 +119,67 @@ export class Items {
   traps: Trap[] = [];
   pads: BoostPad[] = [];
   puddles: Puddle[] = [];
-  swans: Swan[] = [];
-  /** cyclists using the bike crossing (Scanno's lakeside cycle path) */
-  bikes: Swan[] = [];
-  /** where the cycle path crosses the road */
-  crossingS = 0;
+  /** swans, cyclists, Nessie, sheep, cows… crossing the road */
+  crossers: Crosser[] = [];
   events: ItemEvent[] = [];
 
   constructor(private track: Track, private rand: () => number = Math.random) {
     const L = track.length;
+    const def = track.def;
     // rows of item boxes across the road
-    for (const f of [0.17, 0.5, 0.78]) {
-      for (const lat of [-5.2, -1.75, 1.75, 5.2]) {
+    for (const f of def.boxes) {
+      for (const lat of [-5.2, -1.75, 1.75, 5.2].map((l) => l * (def.width / 15))) {
         const p = track.pointAt(L * f, lat);
         this.boxes.push({ x: p.x, z: p.z, respawnAt: 0 });
       }
     }
     // turbo arrows painted on the road
-    for (const [f, lat] of [
-      [0.06, 0],
-      [0.35, -3],
-      [0.64, 3],
-      [0.9, 0],
-    ]) {
+    for (const [f, lat] of def.pads) {
       const p = track.pointAt(L * f, lat);
       const t = track.at(L * f);
       this.pads.push({ x: p.x, z: p.z, h: Math.atan2(t.tz, t.tx) });
     }
     // mud puddles
-    for (const [f, lat] of [
-      [0.27, 3.5],
-      [0.45, -3.8],
-      [0.71, -2.5],
-    ]) {
+    for (const [f, lat] of def.puddles) {
       const p = track.pointAt(L * f, lat);
       this.puddles.push({ x: p.x, z: p.z, r: 2.6 });
     }
-    // swans crossing near the lake
-    const near = track.project(70, 112).s;
-    for (const [ds, phase] of [
-      [0, 0],
-      [9, 2.2],
-    ]) {
-      this.swans.push({ s: near + ds, phase, x: 0, z: 0, h: 0 });
+    // animals, cyclists and monsters crossing the road
+    for (const c of def.crossers) {
+      c.offsets.forEach((ds, i) => {
+        this.crossers.push({
+          def: c, kind: c.kind, s: L * c.at + ds, phase: i * 0.37 + c.at * 3,
+          x: 0, z: 0, h: 0, moving: false, lateral: 0,
+        });
+      });
     }
-    // cyclists crossing the road between the lakeside path and the village
-    this.crossingS = L * BIKE_CROSSING;
-    for (const [ds, phase] of [
-      [-1.2, 0],
-      [1.2, 3.4],
-    ]) {
-      this.bikes.push({ s: this.crossingS + ds, phase, x: 0, z: 0, h: 0 });
-    }
-    this.moveSwans(0);
+    this.moveCrossers(0);
   }
 
-  private moveSwans(time: number) {
-    for (const sw of this.swans) {
-      // waddle across the road and back, pausing on each side
-      const cycle = (time * 0.11 + sw.phase / (Math.PI * 2)) % 1;
-      const tri = cycle < 0.5 ? cycle * 2 : 2 - cycle * 2; // 0..1..0
-      const eased = Math.min(1, Math.max(0, (tri - 0.15) / 0.7));
-      const lat = -12 + eased * 24;
-      const p = this.track.pointAt(sw.s, lat);
-      const t = this.track.at(sw.s);
-      const dir = cycle < 0.5 ? 1 : -1;
-      sw.x = p.x;
-      sw.z = p.z;
-      sw.h = Math.atan2(t.tx * dir, -t.tz * dir);
-    }
-    for (const b of this.bikes) {
-      // pedal across, wait a while on the far side, come back
-      const cycle = (time * 0.075 + b.phase / (Math.PI * 2)) % 1;
+  /** Cross the road, wait on the far side, come back, wait again. */
+  private moveCrossers(time: number) {
+    for (const c of this.crossers) {
+      const { period, wait, beyond } = c.def;
+      const cycle = (time / period + c.phase) % 1;
       const out = cycle < 0.5;
       const local = out ? cycle * 2 : (cycle - 0.5) * 2; // 0..1 within each half
-      const moving = Math.min(1, Math.max(0, (local - 0.45) / 0.4)); // waits, then crosses
-      const from = this.track.limit + 4;
-      const lat = out ? -from + moving * from * 2 : from - moving * from * 2;
-      const p = this.track.pointAt(b.s, lat);
-      const t = this.track.at(b.s);
+      const f = Math.min(1, Math.max(0, (local - wait) / (1 - wait)));
+      const eased = f * f * (3 - 2 * f);
+      const from = this.track.limit + beyond;
+      c.lateral = out ? -from + eased * from * 2 : from - eased * from * 2;
+      c.moving = f > 0 && f < 1;
+      const p = this.track.pointAt(c.s, c.lateral);
+      const t = this.track.at(c.s);
       const dir = out ? 1 : -1;
-      b.x = p.x;
-      b.z = p.z;
-      b.h = Math.atan2(t.tx * dir, -t.tz * dir);
+      c.x = p.x;
+      c.z = p.z;
+      c.h = Math.atan2(t.tx * dir, -t.tz * dir);
     }
   }
 
   /** Called every tick by the race. `order` is the standings (leader first). */
   update(dt: number, time: number, holders: Holder[], order: Holder[]) {
-    this.moveSwans(time);
+    this.moveCrossers(time);
 
     for (const h of holders) {
       const k = h.kart;
@@ -246,12 +221,9 @@ export class Items {
       // mud
       k.mud = this.puddles.some((p) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < p.r * p.r);
 
-      // swans
-      for (const sw of this.swans) {
-        if (k.spin <= 0 && (sw.x - k.x) ** 2 + (sw.z - k.z) ** 2 < 1.9 ** 2) this.hit(h, null, "swan", 0.8);
-      }
-      for (const b of this.bikes) {
-        if (k.spin <= 0 && (b.x - k.x) ** 2 + (b.z - k.z) ** 2 < 1.8 ** 2) this.hit(h, null, "bike", 0.8);
+      // whatever is crossing the road
+      for (const c of this.crossers) {
+        if (k.spin <= 0 && (c.x - k.x) ** 2 + (c.z - k.z) ** 2 < c.def.radius ** 2) this.hit(h, null, c.kind, c.def.spin);
       }
     }
 
@@ -315,7 +287,7 @@ export class Items {
     this.traps = this.traps.filter((t) => t.age >= 0 && t.age < 60);
   }
 
-  private hit(h: Holder, by: number | null, cause: "arrow" | "heart" | "choco" | "swan" | "bike", time: number) {
+  private hit(h: Holder, by: number | null, cause: "arrow" | "heart" | "choco" | CrosserKind, time: number) {
     if (h.kart.shield > 0) {
       h.kart.shield = 0; // the shield takes the hit
       this.events.push({ type: "blocked", id: h.id });
