@@ -17,7 +17,11 @@
   pointer-events: none;
 }
 
-.hud-layer.is-split .hud + /* ---------- results ---------- */
+.hud-layer.is-split .hud + .hud {
+  border-top: 4px solid var(--asphalt);
+}
+
+/* ---------- results ---------- */
 
 .results {
   position: fixed;
