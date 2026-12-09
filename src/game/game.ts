@@ -12,6 +12,8 @@ import { audio } from "./audio";
 import { Emotes } from "./emotes";
 import { ItemsRender } from "./render/itemsRender";
 import { ITEMS, type ItemKind } from "./sim/items";
+import { Intro } from "./intro";
+import { buildTrafficLight, type TrafficLight } from "./render/trafficLight";
 
 interface View {
   racer: Racer;
@@ -65,6 +67,11 @@ export class Game {
   private emotes: Emotes;
   private itemsRender: ItemsRender;
   private itemState = new Map<number, string>();
+  private intro: Intro | null = null;
+  private introStart = 0;
+  private lights: TrafficLight;
+  /** when each human started holding gas before the start (rocket start) */
+  private gasSince = new Map<number, number>();
   private fps = 60;
 
   constructor(private opts: GameOptions) {
@@ -85,6 +92,8 @@ export class Game {
 
     this.scene.fog = new THREE.Fog(SKY_HORIZON, 120, 520);
     this.scene.add(buildWorld(track));
+    this.lights = buildTrafficLight(track);
+    this.scene.add(this.lights.group);
     this.scene.add(this.particles.points);
 
     for (const r of this.race.racers) {
@@ -203,8 +212,62 @@ export class Game {
     }
   }
 
+  /** Start the pre-race presentation. */
+  playIntro() {
+    this.intro = new Intro(this.race, this.karts, this.opts.container, () => this.chasePose(this.views[0]));
+    this.intro.resize(this.opts.container.clientWidth, this.opts.container.clientHeight);
+    this.introStart = performance.now();
+    this.hudLayer.classList.add("is-hidden");
+  }
+
+  /** Jump to the race cameras (intro over or skipped). */
+  endIntro() {
+    if (!this.intro) return;
+    this.intro.dispose();
+    this.intro = null;
+    this.hudLayer.classList.remove("is-hidden");
+    for (const v of this.views) this.placeCamera(v, 1);
+  }
+
+  /** Where a view's chase camera wants to be (used to land the intro swoop). */
+  private chasePose(v: View) {
+    const k = v.racer.kart;
+    const fx = Math.cos(k.h);
+    const fz = Math.sin(k.h);
+    return {
+      pos: new THREE.Vector3(k.x - fx * 5.6, 2.3, k.z - fz * 5.6),
+      look: new THREE.Vector3(k.x + fx * 6, 1.0, k.z + fz * 6),
+    };
+  }
+
+  /** Countdown lights: lit = 1..3 reds. */
+  setLights(lit: number) {
+    this.endIntro();
+    this.lights.set(lit, false);
+  }
+
   go() {
+    this.endIntro();
+    this.lights.set(3, true);
+    setTimeout(() => this.lights.set(0, false), 2500);
     this.race.start();
+    // rocket start: gas pressed just before the green light
+    const now = performance.now();
+    for (const r of this.race.racers) {
+      if (r.bot) continue;
+      const since = this.gasSince.get(r.id);
+      const v = this.views.find((x) => x.racer.id === r.id);
+      if (since === undefined) continue;
+      const held = now - since;
+      if (held < 1100) {
+        r.kart.boost = 1.4;
+        audio.sfx("boost");
+        if (v) this.banner(v, "Partenza a razzo!", 1400);
+      } else if (held > 2600) {
+        r.kart.spin = 0.7; // engine flooded: pressed way too early
+        if (v) this.banner(v, "Troppo presto!", 1200);
+      }
+    }
   }
 
   private banner(v: View, text: string, ms = 1600) {
@@ -227,6 +290,16 @@ export class Game {
     }
 
     this.race.update(dt, this.opts.input);
+
+    // before the start: remember when each human pressed the gas
+    if (!this.race.running) {
+      for (const r of this.race.racers) {
+        if (r.bot) continue;
+        const gas = !!this.opts.input(r.id).gas;
+        if (gas && !this.gasSince.has(r.id)) this.gasSince.set(r.id, now);
+        if (!gas) this.gasSince.delete(r.id);
+      }
+    }
 
     for (const e of this.race.events.splice(0)) {
       const r = this.race.racers.find((x) => x.id === e.id)!;
@@ -257,7 +330,8 @@ export class Game {
       this.karts.get(r.id)!.update(r.kart, t, mood);
       this.effects(r, dt, now);
       const k = r.kart;
-      if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas && this.race.running);
+      // engines rev on the grid too when you press the gas
+      if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas);
       if (!r.bot && !k.offRoad && Math.abs(k.speed) > 10) squeal = Math.max(squeal, (Math.abs(k.drift) - 0.35) * 2);
     }
     audio.drift(this.race.done ? 0 : Math.max(0, squeal));
@@ -268,6 +342,20 @@ export class Game {
 
     const w = this.opts.container.clientWidth;
     const h = this.opts.container.clientHeight;
+
+    // presentation: one full-screen cinematic camera
+    if (this.intro) {
+      const it = (now - this.introStart) / 1000;
+      this.intro.update(it);
+      this.intro.resize(w, h);
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.setScissor(0, 0, w, h);
+      this.particles.setViewportHeight(h * this.renderer.getPixelRatio());
+      this.renderer.render(this.scene, this.intro.camera);
+      if (it > this.intro.duration + 0.5) this.endIntro();
+      return;
+    }
+
     const n = this.views.length;
     const snap = 1 - Math.exp(-dt * 6);
     this.views.forEach((v, i) => {
@@ -446,6 +534,7 @@ export class Game {
   }
 
   dispose() {
+    this.intro?.dispose();
     audio.quietCars();
     this.particles.dispose();
     cancelAnimationFrame(this.raf);

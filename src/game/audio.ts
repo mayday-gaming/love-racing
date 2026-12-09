@@ -393,12 +393,45 @@ export class Audio {
     return !!this.ctx && this.unlocked && this.sfxOn;
   }
 
-  /** Countdown beep: n = 3, 2, 1 (short), 0 = "Via!" (long, higher). */
+  /** Starting lights: n = 3, 2, 1 → low "boop", 0 → high long "beep" for the green. */
   beep(n: number) {
     if (!this.sfxReady()) return;
     const t = this.ctx!.currentTime;
-    if (n > 0) this.voice("square", 440, t, 0.16, 0.12, 3500, this.sfxBus);
-    else this.voice("square", 880, t, 0.5, 0.14, 4000, this.sfxBus);
+    if (n > 0) {
+      this.voice("square", 466.16, t, 0.28, 0.16, 3000, this.sfxBus);
+      this.voice("triangle", 233.08, t, 0.28, 0.12, 2000, this.sfxBus);
+    } else {
+      this.voice("square", 932.33, t, 0.9, 0.17, 4000, this.sfxBus);
+      this.voice("triangle", 466.16, t, 0.9, 0.12, 3000, this.sfxBus);
+    }
+  }
+
+  /** Short brassy fanfare with a drum roll, for the pre-race presentation. */
+  fanfare() {
+    if (!this.ctx || !this.unlocked || !this.musicOn) return;
+    const t = this.ctx.currentTime + 0.05;
+    const bus = this.musicBus;
+    const beat = 0.2;
+    // da-da-da-DAAA, then a resolving chord
+    const hits: [number, number[], number][] = [
+      [0, [0, 4, 7], 0.6],
+      [1, [0, 4, 7], 0.6],
+      [2, [0, 4, 7], 0.6],
+      [3, [5, 9, 12], 2.2],
+      [7, [7, 11, 14], 1.6],
+      [10, [12, 16, 19], 3.5],
+    ];
+    for (const [b, chord, len] of hits) {
+      for (const n of chord) {
+        this.voice("sawtooth", hz(n + 3, 220), t + b * beat, beat * len, 0.045, 2400, bus, -6);
+        this.voice("sawtooth", hz(n + 3, 220), t + b * beat, beat * len, 0.035, 2400, bus, 6);
+      }
+      this.voice("square", hz(chord[0] + 3 - 12, 220), t + b * beat, beat * len, 0.08, 800, bus);
+    }
+    // snare roll building into the big chord
+    for (let i = 0; i < 16; i++) this.snare(t + 7 * beat + i * (beat / 4) * 0.75, 0.06 + i * 0.012);
+    this.crash(t + 10 * beat);
+    this.kick(t + 10 * beat);
   }
 
   lap(final: boolean) {
