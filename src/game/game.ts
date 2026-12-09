@@ -2,11 +2,12 @@
 // human player (split-screen top/bottom with two humans).
 
 import * as THREE from "three";
-import { buildWorld, SKY_HORIZON } from "./render/world";
-import type { Scenery } from "./render/scanno";
+import { buildWorld } from "./render/world";
+import type { Scenery } from "./render/theme";
+import { trackById } from "./sim/tracks";
 import { buildKart, type KartMesh } from "./render/kartMesh";
 import { Race, formatTime, type Participant, type RaceEvent, type Racer, type Result } from "./sim/race";
-import { HEART_LAKE, Track } from "./sim/track";
+import { Track } from "./sim/track";
 import type { KartInput } from "./sim/kart";
 import { Particles, burstConfetti, burstHearts } from "./render/particles";
 import { audio } from "./audio";
@@ -45,6 +46,8 @@ export interface GameOptions {
   container: HTMLElement;
   participants: Participant[];
   laps?: number;
+  /** which track (see sim/tracks.ts) */
+  trackId?: string;
   input: (id: number) => KartInput;
   onFinish: (results: Result[]) => void;
   onEvent?: (e: RaceEvent & { place: number }) => void;
@@ -82,7 +85,7 @@ export class Game {
   private fps = 60;
 
   constructor(private opts: GameOptions) {
-    const track = new Track(HEART_LAKE);
+    const track = new Track(trackById(opts.trackId));
     this.race = new Race(track, opts.participants, opts.laps ?? 3);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -97,11 +100,11 @@ export class Game {
     this.hudLayer.className = "hud-layer";
     opts.container.append(this.hudLayer);
 
-    // far enough to see the mountains around the lake through the haze
-    this.scene.fog = new THREE.Fog(SKY_HORIZON, 160, 950);
     const world = buildWorld(track);
     this.scene.add(world.group);
     this.scenery = world.scenery;
+    // far enough to see the mountains through the haze
+    this.scene.fog = new THREE.Fog(new THREE.Color(this.scenery.sky.horizon), 160, 950);
     this.lights = buildTrafficLight(track);
     this.scene.add(this.lights.group);
     this.scene.add(this.particles.points);
@@ -603,6 +606,18 @@ export class Game {
         }
       }
     }
+    // drizzle on Skye: a few streaks around the camera of each human
+    if (this.scenery.weather === "rain" && !r.bot && Math.random() < 0.9) {
+      for (let i = 0; i < 3; i++) {
+        this.particles.emit({
+          x: k.x + (Math.random() - 0.3) * 30 * fx + (Math.random() - 0.5) * 24 * -fz,
+          y: 8 + Math.random() * 6,
+          z: k.z + (Math.random() - 0.3) * 30 * fz + (Math.random() - 0.5) * 24 * fx,
+          vy: -26, color: "#c9d6e6", size: 0.09, life: 0.45,
+        });
+      }
+    }
+
     // turbo flames
     if (k.boost > 0) {
       for (let i = 0; i < 2; i++) {

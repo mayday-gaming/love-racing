@@ -4,7 +4,8 @@ import * as THREE from "three";
 import type { Items } from "../sim/items";
 import type { Racer } from "../sim/race";
 import { toon } from "./driver";
-import { buildBike, type BikeMesh } from "./scanno";
+import { buildBike } from "./scanno";
+import { highlandCow, nessie, sheep, swan, type Creature } from "./animals";
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -105,49 +106,12 @@ function chocoMesh(): THREE.Group {
   return g;
 }
 
-function swanMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const white = toon("#ffffff");
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12), white);
-  body.scale.set(1.35, 0.8, 0.95);
-  body.position.y = 0.6;
-  g.add(body);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 8), white);
-  tail.rotation.z = Math.PI / 2 + 0.6;
-  tail.position.set(-0.95, 0.85, 0);
-  g.add(tail);
-  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.9, 4, 8), white);
-  neck.position.set(0.6, 1.25, 0);
-  neck.rotation.z = -0.25;
-  g.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), white);
-  head.position.set(0.75, 1.75, 0);
-  g.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 8), toon("#ff8a3c"));
-  beak.rotation.z = -Math.PI / 2;
-  beak.position.set(1.02, 1.72, 0);
-  g.add(beak);
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), new THREE.MeshBasicMaterial({ color: "#1d1a2e" }));
-    eye.position.set(0.86, 1.8, side * 0.15);
-    g.add(eye);
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), white);
-    wing.scale.set(1.2, 0.45, 0.5);
-    wing.position.set(-0.15, 0.85, side * 0.55);
-    wing.userData.side = side;
-    wing.name = "wing";
-    g.add(wing);
-  }
-  return g;
-}
-
 export class ItemsRender {
   readonly group = new THREE.Group();
   private boxes: THREE.Group[] = [];
   private projectiles = new Map<number, THREE.Object3D>();
   private traps = new Map<number, THREE.Object3D>();
-  private swans: THREE.Group[] = [];
-  private bikes: { mesh: BikeMesh; last: THREE.Vector2 }[] = [];
+  private crossers: Creature[] = [];
   private shields = new Map<number, THREE.Mesh>();
   private padMats: THREE.MeshBasicMaterial[] = [];
 
@@ -203,16 +167,16 @@ export class ItemsRender {
 
     let seed = 99;
     const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (const _ of items.bikes) {
-      const mesh = buildBike(rand, 1);
-      this.group.add(mesh.root);
-      this.bikes.push({ mesh, last: new THREE.Vector2() });
-    }
-
-    for (const _ of items.swans) {
-      const s = swanMesh();
-      this.group.add(s);
-      this.swans.push(s);
+    for (const c of items.crossers) {
+      let creature: Creature;
+      if (c.kind === "bike") {
+        const bike = buildBike(rand, 1);
+        creature = { root: bike.root, update: (t, moving) => bike.update(t, moving) };
+      } else {
+        creature = { swan, sheep, cow: highlandCow, nessie }[c.kind]();
+      }
+      this.group.add(creature.root);
+      this.crossers.push(creature);
     }
 
     for (const r of racers) {
@@ -282,23 +246,11 @@ export class ItemsRender {
       }
     }
 
-    this.items.swans.forEach((sw, i) => {
-      const m = this.swans[i];
-      m.position.set(sw.x, Math.abs(Math.sin(t * 8 + i)) * 0.08, sw.z);
-      m.rotation.y = -sw.h;
-      m.rotation.z = Math.sin(t * 8 + i) * 0.08; // waddle
-      m.children.forEach((c) => {
-        if (c.name === "wing") c.rotation.x = Math.sin(t * 3 + i) * 0.2 * (c.userData.side as number);
-      });
-    });
-
-    this.items.bikes.forEach((b, i) => {
-      const { mesh, last } = this.bikes[i];
-      const moving = Math.hypot(b.x - last.x, b.z - last.y) > 0.001;
-      last.set(b.x, b.z);
-      mesh.root.position.set(b.x, 0, b.z);
-      mesh.root.rotation.y = -b.h;
-      mesh.update(t, moving);
+    this.items.crossers.forEach((c, i) => {
+      const m = this.crossers[i];
+      m.root.position.set(c.x, 0, c.z);
+      m.root.rotation.y = -c.h;
+      m.update(t, c.moving);
     });
 
     for (const r of racers) {

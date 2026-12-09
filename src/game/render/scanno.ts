@@ -6,32 +6,24 @@
 
 import * as THREE from "three";
 import type { Track } from "../sim/track";
+import type { Scenery } from "./theme";
 import { heartOutline, insidePolygon, lakeOutline, lakeTipDir } from "../sim/scenery";
-import { BIKE_CROSSING } from "../sim/items";
 import { toon } from "./driver";
 import { HAIR_COLORS, HAIR_STYLES, OUTFIT_COLORS, SKIN_TONES, type Look } from "../../shared/look";
 
-export interface Scenery {
-  group: THREE.Group;
-  update(t: number): void;
-  /** camera pose for the intro's first shot: the heart seen from the viewpoint */
-  viewpoint: { pos: THREE.Vector3; look: THREE.Vector3 };
-  /** keep trees and props away from these areas */
-  blocked(x: number, z: number): boolean;
-}
 
-function rng(seed: number) {
+export function rng(seed: number) {
   return () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 }
 
-const flat = (color: string) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+export const flat = (color: string) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
 // ---------------------------------------------------------------- mountains
 
-function mountain(rand: () => number, radius: number, height: number, snowy: boolean): THREE.Mesh {
+export function mountain(rand: () => number, radius: number, height: number, snowy: boolean): THREE.Mesh {
   const geo = new THREE.ConeGeometry(radius, height, 11, 5, true);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors: number[] = [];
@@ -61,17 +53,17 @@ function mountain(rand: () => number, radius: number, height: number, snowy: boo
 
 // ---------------------------------------------------------------- buildings
 
-function house(rand: () => number): THREE.Group {
+export function house(rand: () => number, opts: { stone?: string; roof?: string; height?: number } = {}): THREE.Group {
   const g = new THREE.Group();
   const w = 5 + rand() * 4;
   const d = 5 + rand() * 3;
-  const h = 5 + rand() * 6;
-  const stone = ["#d8c9ad", "#cbb999", "#e2d6bd", "#bfae92", "#d4c2a2"][Math.floor(rand() * 5)];
+  const h = opts.height ?? 5 + rand() * 6;
+  const stone = opts.stone ?? ["#d8c9ad", "#cbb999", "#e2d6bd", "#bfae92", "#d4c2a2"][Math.floor(rand() * 5)];
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flat(stone));
   body.position.y = h / 2;
   g.add(body);
   // pitched roof in terracotta coppi
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, w * 0.72, 2.2, 4, 1), flat(rand() < 0.5 ? "#b4553a" : "#a24a33"));
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, w * 0.72, 2.2, 4, 1), flat(opts.roof ?? (rand() < 0.5 ? "#b4553a" : "#a24a33")));
   roof.rotation.y = Math.PI / 4;
   roof.scale.set(1, 1, d / w);
   roof.position.y = h + 1.1;
@@ -343,10 +335,11 @@ export function buildScanno(track: Track): Scenery {
   const group = new THREE.Group();
   const rand = rng(1702); // the year the lake church was built
   const def = track.def;
+  const lakeDef = def.lake!;
   const lake = lakeOutline(def, 200);
   const [tx, tz] = lakeTipDir(def);
-  const cx = def.lake.x;
-  const cz = def.lake.z;
+  const cx = lakeDef.x;
+  const cz = lakeDef.z;
   // the side of the road the lake is on (+1 right of travel, -1 left)
   const inner = Math.sign(track.project(cx, cz).lateral) || 1;
 
@@ -357,7 +350,7 @@ export function buildScanno(track: Track): Scenery {
   };
   const lakeGroup = new THREE.Group();
   lakeGroup.position.set(cx, 0, cz);
-  lakeGroup.rotation.y = -def.lake.rot;
+  lakeGroup.rotation.y = -lakeDef.rot;
   const layer = (size: number, color: string, y: number, emissive?: string) => {
     const m = new THREE.Mesh(
       new THREE.ShapeGeometry(heartShape(size), 32),
@@ -368,9 +361,9 @@ export function buildScanno(track: Track): Scenery {
     lakeGroup.add(m);
     return m;
   };
-  layer(def.lake.size + 7, "#d8cfb6", 0.02);
-  layer(def.lake.size, "#2f9e8f", 0.04, "#0d4a44");
-  layer(def.lake.size * 0.72, "#23857a", 0.05, "#0b3d38");
+  layer(lakeDef.size + 7, "#d8cfb6", 0.02);
+  layer(lakeDef.size, "#2f9e8f", 0.04, "#0d4a44");
+  layer(lakeDef.size * 0.72, "#23857a", 0.05, "#0b3d38");
   group.add(lakeGroup);
 
   // --- cycle path on the lake side, with a dashed centre line
@@ -407,7 +400,7 @@ export function buildScanno(track: Track): Scenery {
 
   // --- the bike crossing painted across the road
   const L = track.length;
-  const cs = L * BIKE_CROSSING;
+  const cs = L * (def.crossers.find((c) => c.kind === "bike")?.at ?? 0.57);
   const cp = track.at(cs);
   const crossTex = (() => {
     const c = document.createElement("canvas");
@@ -464,7 +457,7 @@ export function buildScanno(track: Track): Scenery {
   group.add(vil);
 
   // --- Madonna del Lago at the heart's point, on the shore
-  const tip = new THREE.Vector3(cx + tx * (def.lake.size / 2 - 2), 0, cz + tz * (def.lake.size / 2 - 2));
+  const tip = new THREE.Vector3(cx + tx * (lakeDef.size / 2 - 2), 0, cz + tz * (lakeDef.size / 2 - 2));
   const church = lakeChurch();
   church.position.copy(tip);
   church.rotation.y = Math.atan2(-tx, -tz); // facade towards the water
@@ -486,6 +479,7 @@ export function buildScanno(track: Track): Scenery {
   const riders = Array.from({ length: 8 }, (_, i) => {
     const seats = i === 0 ? 4 : i === 3 ? 2 : 1;
     const b = buildBike(rand, seats);
+    b.root.userData.dynamic = true;
     group.add(b.root);
     return { b, s: rand() * L, dir: rand() < 0.5 ? 1 : -1, speed: 4 + rand() * 3, lane: 0 };
   });
@@ -494,6 +488,7 @@ export function buildScanno(track: Track): Scenery {
   // --- swan pedal boats on the lake
   const boats = Array.from({ length: 4 }, (_, i) => {
     const m = swanBoat();
+    m.userData.dynamic = true;
     group.add(m);
     return { m, a: (i / 4) * Math.PI * 2, r: 12 + i * 6, speed: 0.04 + rand() * 0.03 };
   });
@@ -512,6 +507,18 @@ export function buildScanno(track: Track): Scenery {
     group,
     viewpoint,
     blocked,
+    sky: { top: "#7f8cff", horizon: "#ffc6d3" },
+    light: { sky: "#ffe6ef", ground: "#5f8f4a", intensity: 1.9, sun: "#fff1dc" },
+    ground: "#78b860",
+    // a low wooden fence on the lake side, so you can see the cyclists
+    edge: (side) => (side === inner ? "fence" : "hedge"),
+    woods: {
+      count: 520,
+      pineShare: 0.45,
+      pine: ["#2b5e3f", "#336b45", "#264f37"],
+      broad: ["#4f8a3c", "#5e9944", "#6aa34a", "#8fae46", "#c9a23e"],
+      area: [-300, -200, 640, 560],
+    },
     update(t) {
       for (const r of riders) {
         const s = r.s + r.dir * r.speed * t;
