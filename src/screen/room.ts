@@ -10,6 +10,7 @@ import {
   clamp,
   cleanName,
   randomToken,
+  INTRO_SECONDS,
   type Phase,
   type ToController,
   type ToScreen,
@@ -40,6 +41,7 @@ export class GameRoom {
   phase: Phase = "lobby";
   countdown = 0;
   private timer: number | undefined;
+  private introTimer: number | undefined;
   private listeners: (() => void)[] = [];
   private phaseListeners: ((phase: Phase) => void)[] = [];
 
@@ -130,6 +132,9 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
+        case "skip":
+          this.skipIntro();
+          return;
         case "use":
           player.useUntil = performance.now() + 200;
           return;
@@ -235,7 +240,23 @@ export class GameRoom {
     if (this.phase === "lobby" && this.allReady) this.startCountdown();
   }
 
+  /** Start a race: the presentation first, then the lights. */
   private startCountdown() {
+    window.clearInterval(this.timer);
+    window.clearTimeout(this.introTimer);
+    this.setPhase("intro");
+    this.changed();
+    this.introTimer = window.setTimeout(() => this.beginCountdown(), INTRO_SECONDS * 1000);
+  }
+
+  /** Skip the presentation (from a phone or the screen). */
+  skipIntro() {
+    if (this.phase !== "intro") return;
+    window.clearTimeout(this.introTimer);
+    this.beginCountdown();
+  }
+
+  private beginCountdown() {
     window.clearInterval(this.timer);
     this.countdown = COUNTDOWN_FROM;
     this.setPhase("countdown", this.countdown);
@@ -271,6 +292,7 @@ export class GameRoom {
 
   backToLobby() {
     window.clearInterval(this.timer);
+    window.clearTimeout(this.introTimer);
     this.countdown = 0;
     for (const pl of this.players) {
       if (pl) {

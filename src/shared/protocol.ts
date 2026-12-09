@@ -3,7 +3,10 @@
 
 export const MAX_PLAYERS = 2;
 
-export type Phase = "lobby" | "countdown" | "race" | "results";
+export type Phase = "lobby" | "intro" | "countdown" | "race" | "results";
+
+/** Length of the pre-race presentation (flyover + drivers + swoop), seconds. */
+export const INTRO_SECONDS = 9;
 
 export const BOT_NAME = "Cupido";
 
@@ -16,7 +19,8 @@ export type ToScreen =
   | { t: "ping"; ts: number }
   | { t: "rtt"; ms: number }
   | { t: "rematch" }
-  | { t: "use" };
+  | { t: "use" }
+  | { t: "skip" };
 
 /** Screen → controller */
 export type ToController =
