@@ -3,6 +3,7 @@
 import type { Conn, Host } from "../shared/transport";
 import type { Participant } from "../game/sim/race";
 import { CUPIDO_LOOK, sanitizeLook, type Look } from "../shared/look";
+import { TRACKS, trackById } from "../game/sim/tracks";
 import {
   BOT_NAME,
   MAX_PLAYERS,
@@ -74,8 +75,24 @@ export class GameRoom {
     return this.players.filter((pl): pl is PlayerState => !!pl?.conn);
   }
 
+  /** the track for the next race */
+  trackId = TRACKS[0].id;
+
+  /** Pick a track (only in the lobby). "next" cycles through them. */
+  pickTrack(id: string) {
+    if (this.phase !== "lobby") return;
+    if (id === "next") {
+      const i = TRACKS.findIndex((t) => t.id === this.trackId);
+      this.trackId = TRACKS[(i + 1) % TRACKS.length].id;
+    } else {
+      this.trackId = trackById(id).id;
+    }
+    this.announceLobby();
+    this.changed();
+  }
+
   private announceLobby() {
-    this.broadcast({ t: "lobby", humans: this.humans.length });
+    this.broadcast({ t: "lobby", humans: this.humans.length, track: this.trackId, trackName: trackById(this.trackId).name });
   }
 
   /** Who races: connected phones, and Cupido the bot in any empty seat. */
@@ -132,6 +149,9 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
+        case "pick":
+          this.pickTrack(String(msg.track));
+          return;
         case "skip":
           this.skipIntro();
           return;

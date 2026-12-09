@@ -260,6 +260,7 @@ function onMessage(msg: ToController) {
     case "lobby":
       state.humans = msg.humans;
       setReady(state.ready);
+      $("#pick-track").textContent = `${msg.trackName} ›`;
       break;
     case "hud":
       $("#phase").textContent = `${msg.place}° · Giro ${msg.lap}/${msg.laps}`;
@@ -306,6 +307,7 @@ function setPhase(phase: Phase, n?: number) {
   const big = $("#big");
   $("#ready").hidden = phase !== "lobby";
   $("#edit-look").hidden = phase !== "lobby";
+  $("#pick-track").hidden = phase !== "lobby";
   $("#skip").hidden = phase !== "intro";
   if (phase !== "lobby") closeLookSheet(false);
   window.clearTimeout(goTimer);
@@ -550,6 +552,7 @@ document.addEventListener(
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));
 $("#skip").addEventListener("click", () => send({ t: "skip" }));
+$("#pick-track").addEventListener("click", () => send({ t: "pick", track: "next" }));
 $("#use").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (($("#use") as HTMLButtonElement).disabled) return;

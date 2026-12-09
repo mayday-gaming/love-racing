@@ -56,9 +56,13 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
 5. Next: tilt steering by default, drift boost, minimap, more tracks
 
-## The track
+## The tracks
 
-**Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
+Pick a track from the lobby (on the screen, or with the "Pista" button on the phone).
+
+- **Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
+- **Loch Ness**: the shore road along the dark loch, Urquhart Castle on its promontory, the hills, then Inverness with its castle, cathedral and two bridges over the River Ness. Nessie crosses the road now and then.
+- **Skye e Tobermory**: Tobermory's harbour front with its painted houses, the ferry and the lighthouse, then Skye's moors with dry-stone walls, the Old Man of Storr, the Quiraing and the Fairy Pools — in the drizzle, with sheep and Highland cows on the road.
 
 ## Credits
 

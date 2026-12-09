@@ -20,7 +20,9 @@ export type ToScreen =
   | { t: "rtt"; ms: number }
   | { t: "rematch" }
   | { t: "use" }
-  | { t: "skip" };
+  | { t: "skip" }
+  /** choose a track by id, or "next" to cycle */
+  | { t: "pick"; track: string };
 
 /** Screen → controller */
 export type ToController =
@@ -30,7 +32,7 @@ export type ToController =
   | { t: "phase"; phase: Phase; n?: number }
   | { t: "ready"; v: boolean }
   /** how many phones are connected (1 → the ready button offers a race against the bot) */
-  | { t: "lobby"; humans: number }
+  | { t: "lobby"; humans: number; track: string; trackName: string }
   /** live race info for the phone's top bar */
   | { t: "hud"; place: number; lap: number; laps: number }
   | { t: "result"; place: number; of: number; time: string; vsBot: boolean }

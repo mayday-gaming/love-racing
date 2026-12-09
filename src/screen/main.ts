@@ -14,6 +14,8 @@ import { NO_INPUT } from "../game/sim/kart";
 import { audio } from "../game/audio";
 import { kartsLoaded, loadKarts } from "../game/render/models";
 import { ITEMS } from "../game/sim/items";
+import { TRACKS } from "../game/sim/tracks";
+import { Track } from "../game/sim/track";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -227,6 +229,29 @@ function setupSound(currentPhase: () => string) {
   document.addEventListener("keydown", first);
 }
 
+/** Three cards with a little map of each track; click to choose. */
+function buildTrackCards(onPick: (id: string) => void) {
+  const box = $("#track-cards");
+  box.innerHTML = "";
+  for (const def of TRACKS) {
+    const t = new Track(def, 4);
+    const xs = t.samples.map((p) => p.x);
+    const zs = t.samples.map((p) => p.z);
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const d = t.samples.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join("") + "Z";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "track-card";
+    b.dataset.track = def.id;
+    b.innerHTML = `<svg viewBox="${x0 - 12} ${z0 - 12} ${x1 - x0 + 24} ${z1 - z0 + 24}" aria-hidden="true"><path class="map-road" d="${d}"/></svg>
+      <span><span class="track-name"></span><span class="track-blurb"></span></span>`;
+    (b.querySelector(".track-name") as HTMLElement).textContent = def.name;
+    (b.querySelector(".track-blurb") as HTMLElement).textContent = def.blurb;
+    b.addEventListener("click", () => onPick(def.id));
+    box.append(b);
+  }
+}
+
 function showResults(results: Result[]) {
   const winner = results[0];
   $("#results-title").textContent = winner.bot ? `Vince ${winner.name}, il bot!` : `Vince ${winner.name}!`;
@@ -263,6 +288,7 @@ async function main() {
   await showJoinInfo(host.code);
 
   const room = new GameRoom(host);
+  buildTrackCards((id) => room.pickTrack(id));
   const slots = [...document.querySelectorAll<HTMLElement>(".slot")];
   let game: Game | null = null;
   let hudTimer: number | undefined;
@@ -277,6 +303,7 @@ async function main() {
       game = new Game({
         container: $("#game"),
         participants: room.participants(),
+        trackId: room.trackId,
         laps: lapsFromUrl(),
         input: (id) => {
           const pl = room.players[id];
@@ -347,6 +374,9 @@ async function main() {
   const render = () => {
     queued = false;
     slots.forEach((el, i) => renderSlot(el, room.players[i], i));
+    document.querySelectorAll<HTMLElement>(".track-card").forEach((c) =>
+      c.setAttribute("aria-pressed", String(c.dataset.track === room.trackId)),
+    );
     $("#hint").textContent = hintFor(room);
     renderLights(room, render, (lit) => game?.setLights(lit));
   };
