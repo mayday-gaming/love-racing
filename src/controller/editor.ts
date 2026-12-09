@@ -174,7 +174,7 @@ export function createEditor(initial: Look, onChange?: (look: Look) => void): Ed
   });
   const endDrag = () => (dragX = null);
   canvas.addEventListener("pointerup", endDrag);
-  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointercancel", endDrag); // the page took over to scroll
 
   let raf = 0;
   let last = performance.now();
