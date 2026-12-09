@@ -150,6 +150,14 @@ export class ItemsRender {
       this.group.add(pad);
     }
 
+    // jump ramps: a striped wedge across the road
+    for (const r of items.ramps) {
+      const ramp = rampMesh(r.half * 2 + 1, r.len, r.height, chevrons);
+      ramp.position.set(r.x, 0, r.z);
+      ramp.rotation.y = -r.h;
+      this.group.add(ramp);
+    }
+
     // mud puddles
     for (const p of items.puddles) {
       const mud = new THREE.Mesh(new THREE.CircleGeometry(p.r, 24), new THREE.MeshLambertMaterial({ color: "#6b4a2e" }));
@@ -268,4 +276,39 @@ export class ItemsRender {
     const glow = 0.75 + Math.sin(t * 8) * 0.2;
     this.padMats.forEach((m) => (m.opacity = glow));
   }
+}
+
+/** Wedge rising along +x from (−len, 0) to (0, height); the top carries the texture. */
+function rampMesh(width: number, len: number, height: number, tex: THREE.Texture) {
+  const g = new THREE.Group();
+  const hw = width / 2;
+  const top = new THREE.BufferGeometry();
+  // two triangles on the slope; uv repeats the chevrons across the width
+  const rep = Math.round(width / 4);
+  top.setAttribute("position", new THREE.Float32BufferAttribute([
+    -len, 0.02, -hw, 0, height, -hw, 0, height, hw,
+    -len, 0.02, -hw, 0, height, hw, -len, 0.02, hw,
+  ], 3));
+  // u runs across the road (repeated), v up the slope so the chevrons point at the lip
+  top.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 0, 1, rep, 1, 0, 0, rep, 1, rep, 0], 2));
+  top.computeVertexNormals();
+  const t = tex.clone();
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  g.add(new THREE.Mesh(top, new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })));
+  // vertical face at the lip and the two side triangles
+  const sides = new THREE.BufferGeometry();
+  sides.setAttribute("position", new THREE.Float32BufferAttribute([
+    0, 0, -hw, 0, height, -hw, 0, height, hw,
+    0, 0, -hw, 0, height, hw, 0, 0, hw,
+    -len, 0, -hw, 0, 0, -hw, 0, height, -hw,
+    -len, 0, hw, 0, height, hw, 0, 0, hw,
+  ], 3));
+  sides.computeVertexNormals();
+  g.add(new THREE.Mesh(sides, new THREE.MeshLambertMaterial({ color: "#ff4f7b", side: THREE.DoubleSide })));
+  // a white lip so you can see where to take off
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, width), new THREE.MeshLambertMaterial({ color: "#ffffff" }));
+  lip.position.set(-0.18, height + 0.02, 0);
+  g.add(lip);
+  return g;
 }

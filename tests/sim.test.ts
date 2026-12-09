@@ -178,3 +178,39 @@ test("drifting through a corner charges a mini-turbo that fires on release", asy
   assert.ok(maxLevel >= 2, `charged to level ${maxLevel}`);
   assert.ok(fired >= 2 && k.boost > 0.5, `mini-turbo level ${fired}, boost ${k.boost}`);
 });
+
+test("ramps launch karts; a trick in the air pays a turbo on landing", async () => {
+  const { createKart, stepKart } = await import("../src/game/sim/kart.ts");
+  const { Items } = await import("../src/game/sim/items.ts");
+  for (const def of TRACKS) {
+    const t = new Track(def);
+    const items = new Items(t, () => 0.5);
+    for (const [ri, f] of def.ramps.entries()) {
+      for (const trick of [false, true]) {
+        const k = createKart(t, t.length * f - 30, 0);
+        const holder = { id: 1, kart: k, item: null, rollUntil: 0, petalsUntil: 0, useHeld: false } as never;
+        let maxY = 0;
+        let airTime = 0;
+        let landedAt = -1;
+        let time = 0;
+        for (let i = 0; i < 120 * 4 && landedAt < 0; i++) {
+          const wasAir = k.air;
+          const a = t.at(k.s + 8);
+          const err = Math.atan2(Math.sin(Math.atan2(a.tz, a.tx) - k.h), Math.cos(Math.atan2(a.tz, a.tx) - k.h));
+          const steer = Math.max(-1, Math.min(1, err * 3 - k.lateral * 0.1));
+          stepKart(k, { steer, gas: true, brake: false, drift: trick && k.air && k.vy < 0 }, t, STEP);
+          items.update(STEP, (time += STEP), [holder], [holder]);
+          if (k.air) airTime += STEP;
+          maxY = Math.max(maxY, k.y);
+          if (wasAir && !k.air) landedAt = i;
+        }
+        const tag = `${def.id} ramp ${ri}`;
+        assert.ok(landedAt > 0, `${tag}: jumped and landed`);
+        assert.ok(maxY > 2 && airTime > 0.5, `${tag}: a real jump (h ${maxY.toFixed(1)}, ${airTime.toFixed(2)} s)`);
+        assert.ok(!k.offRoad, `${tag}: lands on the road`);
+        if (trick) assert.ok(k.tricks === 1 && k.boost > 0.5, `${tag}: trick turbo`);
+        else assert.equal(k.tricks, 0);
+      }
+    }
+  }
+});

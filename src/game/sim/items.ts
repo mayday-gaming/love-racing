@@ -1,6 +1,6 @@
 // Mario Kart–style items and track hazards, love edition. Pure logic.
 
-import type { KartState } from "./kart";
+import { launchKart, type KartState } from "./kart";
 import type { CrosserDef, CrosserKind, Track } from "./track";
 
 export type ItemKind = "turbo" | "arrow" | "heart" | "choco" | "shield" | "petals";
@@ -98,7 +98,8 @@ export type ItemEvent =
   | { type: "use"; id: number; item: ItemKind }
   | { type: "hit"; id: number; by: number | null; cause: "arrow" | "heart" | "choco" | CrosserKind }
   | { type: "blocked"; id: number }
-  | { type: "boostpad"; id: number };
+  | { type: "boostpad"; id: number }
+  | { type: "jump"; id: number };
 
 function weighted(odds: Record<ItemKind, number>, r: number): ItemKind {
   const entries = Object.entries(odds) as [ItemKind, number][];
@@ -111,6 +112,20 @@ function weighted(odds: Record<ItemKind, number>, r: number): ItemKind {
   return "turbo";
 }
 
+export const RAMP_LEN = 5;
+export const RAMP_HEIGHT = 1.1;
+
+export interface Ramp {
+  x: number;
+  z: number;
+  /** heading of the road at the lip */
+  h: number;
+  len: number;
+  height: number;
+  /** half the road width */
+  half: number;
+}
+
 let nextId = 1;
 
 export class Items {
@@ -119,6 +134,7 @@ export class Items {
   traps: Trap[] = [];
   pads: BoostPad[] = [];
   puddles: Puddle[] = [];
+  ramps: Ramp[] = [];
   /** swans, cyclists, Nessie, sheep, cows… crossing the road */
   crossers: Crosser[] = [];
   events: ItemEvent[] = [];
@@ -138,6 +154,12 @@ export class Items {
       const p = track.pointAt(L * f, lat);
       const t = track.at(L * f);
       this.pads.push({ x: p.x, z: p.z, h: Math.atan2(t.tz, t.tx) });
+    }
+    // jump ramps: the lip sits at the fraction, the slope runs back from it
+    for (const f of def.ramps) {
+      const p = track.pointAt(L * f, 0);
+      const t = track.at(L * f);
+      this.ramps.push({ x: p.x, z: p.z, h: Math.atan2(t.tz, t.tx), len: RAMP_LEN, height: RAMP_HEIGHT, half: track.halfWidth });
     }
     // mud puddles
     for (const [f, lat] of def.puddles) {
@@ -218,12 +240,35 @@ export class Items {
         }
       }
 
+      // ramps: roll up the slope, take off at the lip
+      if (!k.air) {
+        let on = false;
+        for (const r of this.ramps) {
+          const dx = k.x - r.x;
+          const dz = k.z - r.z;
+          const along = dx * Math.cos(r.h) + dz * Math.sin(r.h);
+          const side = -dx * Math.sin(r.h) + dz * Math.cos(r.h);
+          if (along > -r.len && along < 0 && Math.abs(side) < r.half + 0.5) {
+            on = true;
+            k.y = (r.height * (along + r.len)) / r.len;
+          } else if (k.onRamp && along >= 0 && along < 3 && Math.abs(side) < r.half + 0.5 && k.speed > 6) {
+            launchKart(k);
+            this.events.push({ type: "jump", id: h.id });
+          }
+        }
+        if (!k.air) {
+          k.onRamp = on;
+          if (!on) k.y = 0;
+        }
+      }
+
       // mud
       k.mud = this.puddles.some((p) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < p.r * p.r);
 
       // whatever is crossing the road
       for (const c of this.crossers) {
-        if (k.spin <= 0 && (c.x - k.x) ** 2 + (c.z - k.z) ** 2 < c.def.radius ** 2) this.hit(h, null, c.kind, c.def.spin);
+        // jump over them!
+        if (k.spin <= 0 && k.y < 1.2 && (c.x - k.x) ** 2 + (c.z - k.z) ** 2 < c.def.radius ** 2) this.hit(h, null, c.kind, c.def.spin);
       }
     }
 

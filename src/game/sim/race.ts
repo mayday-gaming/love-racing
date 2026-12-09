@@ -135,6 +135,8 @@ export class Race {
         r.kart.power = 0.8;
       } else if (r.brain) {
         input = botInput(r.brain, r.kart, this.track, this.distance(r), leaderHuman, this.time);
+        // Cupido loves showing off on the ramps
+        if (r.kart.air && !r.kart.tricked && r.kart.vy < 3) input = { ...input, drift: true };
       } else {
         input = inputs(r.id) ?? NO_INPUT;
       }

@@ -1,7 +1,7 @@
 // Kart + chibi driver, facing +x, with simple procedural animation.
 
 import * as THREE from "three";
-import type { KartState } from "../sim/kart";
+import { TRICK_TIME, type KartState } from "../sim/kart";
 import type { Look } from "../../shared/look";
 import { buildDriver, toon, type Driver, type Expression } from "./driver";
 import { kartModel } from "./models";
@@ -221,7 +221,10 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
       }
       if (action && t > actionUntil) action = null;
       const speed = Math.abs(k.speed);
-      root.position.set(k.x, 0, k.z);
+      root.position.set(k.x, k.y, k.z);
+      // nose up on the ramp, follow the arc in the air
+      const pitch = k.air ? Math.atan2(k.vy, Math.max(8, speed)) * 0.7 : k.onRamp ? 0.21 : 0;
+      root.rotation.z += (pitch - root.rotation.z) * 0.3;
       // a held drift swings the tail out (the sim heading stays on the racing line)
       driftYaw += ((k.driftDir ? k.driftDir * 0.42 : 0) - driftYaw) * 0.18;
       root.rotation.y = -(k.h + k.spinVis + driftYaw);
@@ -229,10 +232,18 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
       // body: lean out of turns, bounce off-road, tiny engine shake
       body.rotation.x = -k.steerVis * 0.07 * Math.min(1, speed / 10) - k.drift * 0.06;
       body.rotation.y = -k.drift * 0.14;
+      // trick: a barrel roll with a little hop
+      if (k.trickTime > 0) {
+        const p = 1 - k.trickTime / TRICK_TIME;
+        body.rotation.x += p * Math.PI * 2 * (k.tricks % 2 ? 1 : -1);
+      }
       const bump = k.offRoad
         ? Math.sin(k.wheelSpin * 3) * 0.05
         : Math.sin(t * 40 + phase) * (mood === "grid" ? 0.012 : 0.008 * Math.min(1, speed / 10));
       body.position.y = bump;
+      // the shadow stays on the road while the kart flies
+      shadow.position.y = 0.07 - k.y;
+      shadow.scale.set(1.35, 0.85, 1).multiplyScalar(1 / (1 + k.y * 0.25));
 
       chassis.spin(k.wheelSpin);
       chassis.steer(k.steerVis);

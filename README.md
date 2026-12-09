@@ -18,7 +18,7 @@ Open the game on a PC or TV, scan the QR code with your phones, and you're on th
 ```
 
 - **Screen** (`index.html`): creates a room with a 4-letter code, shows a QR code and runs all the game logic.
-- **Controller** (`play.html`): design your chibi driver with a live 3D preview, then steer by touch or tilt, with gas, brake, drift (hold it through a corner and release for a blue, orange or pink mini-turbo) and a button to use items. It sends input at ~30 Hz and measures latency.
+- **Controller** (`play.html`): design your chibi driver with a live 3D preview, then steer by touch or tilt, with gas, brake, drift (hold it through a corner and release for a blue, orange or pink mini-turbo; tap it in the air off a ramp for a trick and a turbo on landing) and a button to use items. It sends input at ~30 Hz and measures latency.
 - **Race** (`src/game`): a pure TypeScript simulation (track spline, arcade kart physics, bot driver, lap rules) rendered with [Three.js](https://threejs.org). With two phones the screen splits top/bottom; with one, Cupido takes the empty seat.
 - **Audio** (`src/game/audio.ts`): music and effects are synthesised with the Web Audio API, no audio files. Browsers need one click on the screen to enable sound.
 - **Transport**: [PeerJS](https://peerjs.com) brokers the WebRTC handshake. After that, traffic flows directly between the phones and the screen on your Wi-Fi.

@@ -35,6 +35,7 @@ export const LOCH_NESS: TrackDef = {
     [0.58, -3],
     [0.88, 0],
   ],
+  ramps: [0.26, 0.63],
   puddles: [
     [0.22, -3.5],
     [0.52, 3.6],
@@ -78,6 +79,7 @@ export const SKYE: TrackDef = {
     [0.6, -2.5],
     [0.9, 0],
   ],
+  ramps: [0.1, 0.51],
   puddles: [
     [0.24, 2.8],
     [0.55, -3],

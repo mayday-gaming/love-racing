@@ -194,3 +194,14 @@ export function burstConfetti(p: Particles, x: number, z: number, n = 90) {
     });
   }
 }
+
+/** A little ring of golden stars (tricks). */
+export function burstStars(p: Particles, x: number, z: number, n = 16) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    p.emit({
+      x, y: 1.2, z, vx: Math.cos(a) * 6, vy: 3 + Math.random() * 2, vz: Math.sin(a) * 6,
+      color: i % 2 ? "#ffe066" : "#ffffff", size: 0.4, life: 0.6, gravity: 6, drag: 1.5,
+    });
+  }
+}

@@ -60,6 +60,8 @@ export interface TrackDef {
   pads: [number, number][];
   /** mud: [fraction, lateral] */
   puddles: [number, number][];
+  /** jump ramps across the whole road, as fractions of the lap (the lip) */
+  ramps: number[];
   crossers: CrosserDef[];
 }
 
@@ -221,6 +223,7 @@ export const HEART_LAKE: TrackDef = {
     [0.64, 3],
     [0.9, 0],
   ],
+  ramps: [0.1, 0.31],
   puddles: [
     [0.27, 3.5],
     [0.45, -3.8],

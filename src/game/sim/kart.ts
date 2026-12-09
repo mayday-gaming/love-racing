@@ -67,6 +67,34 @@ export interface KartState {
   miniTurbo: number;
   /** counts mini-turbos fired, so the renderer can react once per turbo */
   turbos: number;
+  /** height above the road and vertical speed (ramps) */
+  y: number;
+  vy: number;
+  air: boolean;
+  /** set by the race while the kart is rolling up a ramp */
+  onRamp: boolean;
+  /** a trick was done in this jump; trickTime animates it (0..TRICK_TIME) */
+  tricked: boolean;
+  trickTime: number;
+  /** counts landed tricks (renderer/audio react once per trick) */
+  tricks: number;
+  /** drift/trick button state last tick (tricks are edge-triggered) */
+  driftHeld: boolean;
+}
+
+export const GRAVITY = 26;
+export const TRICK_TIME = 0.45;
+export const TRICK_BOOST = 0.85;
+
+/** Leave the lip of a ramp: the faster you go, the bigger the jump. */
+export function launchKart(k: KartState) {
+  k.air = true;
+  k.onRamp = false;
+  k.vy = 4 + Math.max(0, k.speed) * 0.14;
+  k.tricked = false;
+  k.trickTime = 0;
+  k.driftDir = 0;
+  k.driftCharge = 0;
 }
 
 export const KART = {
@@ -112,6 +140,14 @@ export function createKart(track: Track, s: number, lateral: number): KartState 
     driftCharge: 0,
     miniTurbo: 0,
     turbos: 0,
+    y: 0,
+    vy: 0,
+    air: false,
+    onRamp: false,
+    tricked: false,
+    trickTime: 0,
+    tricks: 0,
+    driftHeld: false,
   };
 }
 
@@ -128,8 +164,31 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   k.boost = Math.max(0, k.boost - dt);
   k.shield = Math.max(0, k.shield - dt);
 
+  // --- in the air: press drift/trick for a stunt, land it for a turbo
+  const tap = !!rawInput.drift && !k.driftHeld;
+  k.driftHeld = !!rawInput.drift;
+  if (k.trickTime > 0) k.trickTime = Math.max(0, k.trickTime - dt);
+  if (k.air) {
+    if (tap && !k.tricked && k.spin <= 0) {
+      k.tricked = true;
+      k.trickTime = TRICK_TIME;
+    }
+    k.vy -= GRAVITY * dt;
+    k.y += k.vy * dt;
+    if (k.y <= 0) {
+      k.y = 0;
+      k.vy = 0;
+      k.air = false;
+      if (k.tricked && k.spin <= 0) {
+        k.boost = Math.max(k.boost, TRICK_BOOST);
+        k.tricks++;
+      }
+      k.tricked = false;
+    }
+  }
+
   // --- drifting: hold drift and lean into a turn; release for a mini-turbo
-  const wantsDrift = !!input.drift && k.spin <= 0;
+  const wantsDrift = !!input.drift && k.spin <= 0 && !k.air;
   if (wantsDrift && !k.driftDir && k.speed > 11 && !k.offRoad && Math.abs(input.steer) > 0.3) {
     k.driftDir = Math.sign(input.steer);
     k.driftCharge = 0;
@@ -153,7 +212,7 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   // forward speed from current velocity
   k.speed = k.vx * fx + k.vz * fz;
 
-  let max = (k.offRoad ? KART.offRoadMax : KART.maxSpeed) * k.power;
+  let max = (k.offRoad && !k.air ? KART.offRoadMax : KART.maxSpeed) * k.power;
   if (k.mud) max *= 0.5;
   if (k.boost > 0) max = KART.maxSpeed * 1.4;
 
@@ -172,7 +231,7 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   const sign = Math.sign(k.speed);
   k.speed -= k.speed * KART.drag * dt;
   if (!input.gas) k.speed -= sign * Math.min(Math.abs(k.speed), KART.rolling * dt);
-  if (k.offRoad && k.boost <= 0) k.speed -= k.speed * KART.offRoadDrag * dt;
+  if (k.offRoad && k.boost <= 0 && !k.air) k.speed -= k.speed * KART.offRoadDrag * dt;
   if (k.mud) k.speed -= k.speed * 1.5 * dt;
   if (k.spin > 0) k.speed -= k.speed * 2.5 * dt;
   if (k.speed > max) k.speed += (max - k.speed) * Math.min(1, 3 * dt);
@@ -186,7 +245,7 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
     k.driftCharge += dt * (0.8 + 0.5 * into);
   }
   const speedFactor = Math.max(-1, Math.min(1, k.speed / 6)) * (1 - 0.3 * Math.min(1, Math.abs(k.speed) / KART.maxSpeed));
-  k.h += s * KART.turnRate * speedFactor * dt;
+  k.h += s * KART.turnRate * speedFactor * (k.air ? 0.45 : 1) * dt;
 
   // Velocity = forward speed along the (new) heading + a sideways slide.
   // Turning leaves some of the old velocity sideways; grip only damps that

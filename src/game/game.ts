@@ -11,7 +11,7 @@ import { Track } from "./sim/track";
 import { driftLevel, type KartInput } from "./sim/kart";
 
 const DRIFT_COLORS = ["#5cc8ff", "#ff9a2e", "#ff5fd2"];
-import { Particles, burstConfetti, burstHearts } from "./render/particles";
+import { Particles, burstConfetti, burstHearts, burstStars } from "./render/particles";
 import { audio } from "./audio";
 import { Emotes } from "./emotes";
 import { ItemsRender } from "./render/itemsRender";
@@ -67,6 +67,7 @@ export class Game {
   private scene = new THREE.Scene();
   private views: View[] = [];
   private turbosSeen = new Map<number, number>();
+  private tricksSeen = new Map<number, number>();
   private karts = new Map<number, KartMesh>();
   private raf = 0;
   private last = performance.now();
@@ -241,8 +242,8 @@ export class Game {
       snap = Math.max(snap, 0.12);
     } else {
       const back = 5.6 + speed * 0.04;
-      target = new THREE.Vector3(k.x - fx * back, 2.2 + speed * 0.01, k.z - fz * back);
-      look = new THREE.Vector3(k.x + fx * 6, 1.0, k.z + fz * 6);
+      target = new THREE.Vector3(k.x - fx * back, 2.2 + speed * 0.01 + k.y * 0.7, k.z - fz * back);
+      look = new THREE.Vector3(k.x + fx * 6, 1.0 + k.y * 0.6, k.z + fz * 6);
     }
     v.camPos.lerp(target, snap);
     v.camLook.lerp(look, snap);
@@ -419,6 +420,13 @@ export class Game {
       const k = r.kart;
       // engines rev on the grid too when you press the gas
       if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas);
+      if (k.tricks !== (this.tricksSeen.get(r.id) ?? 0)) {
+        this.tricksSeen.set(r.id, k.tricks);
+        if (!r.bot) audio.sfx("trick");
+        burstStars(this.particles, k.x, k.z);
+        const v = this.views.find((w) => w.racer.id === r.id);
+        if (v) this.banner(v, "Trick!", 800);
+      }
       if (k.turbos !== (this.turbosSeen.get(r.id) ?? 0)) {
         this.turbosSeen.set(r.id, k.turbos);
         if (!r.bot) audio.sfx("boost");
@@ -556,6 +564,9 @@ export class Game {
           break;
         case "boostpad":
           if (human) audio.sfx("boost");
+          break;
+        case "jump":
+          if (human) audio.sfx("jump");
           break;
         case "blocked":
           audio.sfx("blocked");
