@@ -150,3 +150,31 @@ for (const def of TRACKS) {
     assert.ok(off / ticks < 0.1, `${def.id}: bot mostly on the road`);
   });
 }
+
+test("drifting through a corner charges a mini-turbo that fires on release", async () => {
+  const { createKart, stepKart, driftLevel } = await import("../src/game/sim/kart.ts");
+  const k = createKart(track, 10, 0);
+  // get up to speed (kept in place on the straight: this test is about the drift)
+  const home = track.pointAt(10, 0);
+  for (let i = 0; i < 120 * 3; i++) {
+    stepKart(k, { steer: 0, gas: true, brake: false }, track, STEP);
+    k.x = home.x;
+    k.z = home.z;
+  }
+  assert.ok(k.speed > 24, `speed ${k.speed}`);
+  let fired = 0;
+  let maxLevel = 0;
+  for (let i = 0; i < 120 * 3; i++) {
+    stepKart(k, { steer: 0.6, gas: true, brake: false, drift: true }, track, STEP);
+    // keep it on the tarmac: this test is about charging, not about the corner
+    k.x = home.x;
+    k.z = home.z;
+    k.offRoad = false;
+    maxLevel = Math.max(maxLevel, driftLevel(k.driftCharge));
+  }
+  assert.equal(k.driftDir, 1, "drifting right");
+  stepKart(k, { steer: 0, gas: true, brake: false, drift: false }, track, STEP);
+  fired = k.miniTurbo;
+  assert.ok(maxLevel >= 2, `charged to level ${maxLevel}`);
+  assert.ok(fired >= 2 && k.boost > 0.5, `mini-turbo level ${fired}, boost ${k.boost}`);
+});

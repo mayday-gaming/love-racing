@@ -55,6 +55,7 @@ const state = {
   steer: 0,
   gas: false,
   brake: false,
+  drift: false,
   rtt: null as number | null,
   lastPong: 0,
   steerMode: "touch" as "touch" | "tilt",
@@ -365,7 +366,7 @@ function showResult(place: number, time: string, vsBot: boolean) {
 
 // ---------------------------------------------------------------- input
 
-function setupPedal(el: HTMLElement, key: "gas" | "brake") {
+function setupPedal(el: HTMLElement, key: "gas" | "brake" | "drift") {
   const pointers = new Set<number>();
   const update = () => {
     const down = pointers.size > 0;
@@ -480,8 +481,9 @@ function startLoops() {
       s: Math.round(state.steer * 100) / 100,
       g: state.gas ? 1 : 0,
       b: state.brake ? 1 : 0,
+      d: state.drift ? 1 : 0,
     };
-    const key = `${msg.s}|${msg.g}|${msg.b}`;
+    const key = `${msg.s}|${msg.g}|${msg.b}|${msg.d}`;
     const now = performance.now();
     if (key !== last || now - lastSent > KEEPALIVE_MS) {
       send(msg);
@@ -588,6 +590,7 @@ editor.setActive(true);
 setupJoin();
 setupPedal($("#gas"), "gas");
 setupPedal($("#brake"), "brake");
+setupPedal($("#drift"), "drift");
 setupTouchSteer();
 setupSteerMode();
 startLoops();

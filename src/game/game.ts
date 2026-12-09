@@ -8,7 +8,9 @@ import { trackById } from "./sim/tracks";
 import { buildKart, type KartMesh } from "./render/kartMesh";
 import { Race, formatTime, type Participant, type RaceEvent, type Racer, type Result } from "./sim/race";
 import { Track } from "./sim/track";
-import type { KartInput } from "./sim/kart";
+import { driftLevel, type KartInput } from "./sim/kart";
+
+const DRIFT_COLORS = ["#5cc8ff", "#ff9a2e", "#ff5fd2"];
 import { Particles, burstConfetti, burstHearts } from "./render/particles";
 import { audio } from "./audio";
 import { Emotes } from "./emotes";
@@ -64,6 +66,7 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private views: View[] = [];
+  private turbosSeen = new Map<number, number>();
   private karts = new Map<number, KartMesh>();
   private raf = 0;
   private last = performance.now();
@@ -416,6 +419,12 @@ export class Game {
       const k = r.kart;
       // engines rev on the grid too when you press the gas
       if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas);
+      if (k.turbos !== (this.turbosSeen.get(r.id) ?? 0)) {
+        this.turbosSeen.set(r.id, k.turbos);
+        if (!r.bot) audio.sfx("boost");
+        const v = this.views.find((w) => w.racer.id === r.id);
+        if (v && k.miniTurbo >= 2) this.banner(v, k.miniTurbo === 3 ? "Super mini-turbo!" : "Mini-turbo!", 900);
+      }
       if (!r.bot && !k.offRoad && Math.abs(k.speed) > 10) squeal = Math.max(squeal, (Math.abs(k.drift) - 0.35) * 2);
     }
     audio.drift(this.race.done ? 0 : Math.max(0, squeal));
@@ -597,8 +606,8 @@ export class Game {
         this.particles.emit({ x, y: 0.3, z, vx: -k.vx * 0.1, vy: 1.2 + Math.random(), vz: -k.vz * 0.1,
           color: Math.random() < 0.5 ? "#9c8a5c" : "#6f9a4f", size: 0.7, grow: 1.4, life: 0.7, gravity: 2, drag: 2 });
       } else if (Math.abs(k.drift) > 0.35 && speed > 9) {
-        if (Math.random() < 0.6 * rate) {
-          this.particles.emit({ x, y: 0.25, z, vy: 0.8, color: "#e9e2f5", size: 0.8, grow: 2.2, life: 0.8, drag: 2 });
+        if (Math.random() < (k.driftDir ? 0.25 : 0.6) * rate) {
+          this.particles.emit({ x, y: 0.25, z, vy: 0.8, color: "#e9e2f5", size: k.driftDir ? 0.55 : 0.8, grow: 1.6, life: 0.6, drag: 2 });
         }
         if (Math.abs(k.drift) > 0.6 && Math.random() < 0.8 * rate) {
           this.particles.emit({ x, y: 0.2, z, vx: (Math.random() - 0.5) * 4 - k.vx * 0.15, vy: 2 + Math.random() * 2,
@@ -618,6 +627,20 @@ export class Game {
       }
     }
 
+    // drift sparks: blue → orange → pink as the mini-turbo charges
+    if (k.driftDir) {
+      const lvl = driftLevel(k.driftCharge);
+      if (lvl > 0) {
+        const color = DRIFT_COLORS[lvl - 1];
+        for (const side of [-1, 1]) {
+          if (Math.random() > 0.7 * rate) continue;
+          const x = k.x - fx * 1.1 - fz * side * 0.85;
+          const z = k.z - fz * 1.1 + fx * side * 0.85;
+          this.particles.emit({ x, y: 0.2, z, vx: (Math.random() - 0.5) * 3 - fx * 3, vy: 1.5 + Math.random() * 2.5,
+            vz: (Math.random() - 0.5) * 3 - fz * 3, color, size: 0.18 + lvl * 0.06, life: 0.3, gravity: 10 });
+        }
+      }
+    }
     // turbo flames
     if (k.boost > 0) {
       for (let i = 0; i < 2; i++) {

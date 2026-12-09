@@ -9,6 +9,23 @@ export interface KartInput {
   brake: boolean;
   /** use the held item (edge-triggered by the race) */
   use?: boolean;
+  /** hold to drift (also accelerates) */
+  drift?: boolean;
+}
+
+/** Mini-turbo thresholds (seconds of drifting) and the boost each gives. */
+export const DRIFT_LEVELS = [
+  { charge: 0.75, boost: 0.55 }, // blue sparks
+  { charge: 1.6, boost: 0.95 }, // orange sparks
+  { charge: 2.6, boost: 1.35 }, // pink sparks
+];
+
+export function driftLevel(charge: number): number {
+  let lvl = 0;
+  DRIFT_LEVELS.forEach((d, i) => {
+    if (charge >= d.charge) lvl = i + 1;
+  });
+  return lvl;
 }
 
 export const NO_INPUT: KartInput = { steer: 0, gas: false, brake: false };
@@ -42,13 +59,21 @@ export interface KartState {
   spinVis: number;
   /** set by the race each tick when driving through mud */
   mud: boolean;
+  /** drifting: -1 left, +1 right, 0 not drifting */
+  driftDir: number;
+  /** seconds spent drifting (charges the mini-turbo) */
+  driftCharge: number;
+  /** level (1..3) of the last mini-turbo fired */
+  miniTurbo: number;
+  /** counts mini-turbos fired, so the renderer can react once per turbo */
+  turbos: number;
 }
 
 export const KART = {
   maxSpeed: 42, // ~150 km/h
   offRoadMax: 17,
   reverseMax: 7,
-  accel: 30,
+  accel: 20,
   brake: 45,
   reverseAccel: 9,
   drag: 0.35,
@@ -83,6 +108,10 @@ export function createKart(track: Track, s: number, lateral: number): KartState 
     shield: 0,
     spinVis: 0,
     mud: false,
+    driftDir: 0,
+    driftCharge: 0,
+    miniTurbo: 0,
+    turbos: 0,
   };
 }
 
@@ -98,6 +127,25 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   }
   k.boost = Math.max(0, k.boost - dt);
   k.shield = Math.max(0, k.shield - dt);
+
+  // --- drifting: hold drift and lean into a turn; release for a mini-turbo
+  const wantsDrift = !!input.drift && k.spin <= 0;
+  if (wantsDrift && !k.driftDir && k.speed > 11 && !k.offRoad && Math.abs(input.steer) > 0.3) {
+    k.driftDir = Math.sign(input.steer);
+    k.driftCharge = 0;
+  }
+  if (k.driftDir && (!wantsDrift || k.speed < 8 || k.offRoad)) {
+    // let go: fire the mini-turbo for the level reached (none if we lost it off-road)
+    const lvl = wantsDrift ? 0 : driftLevel(k.driftCharge);
+    if (lvl > 0) {
+      k.boost = Math.max(k.boost, DRIFT_LEVELS[lvl - 1].boost);
+      k.miniTurbo = lvl;
+      k.turbos++;
+    }
+    k.driftDir = 0;
+    k.driftCharge = 0;
+  }
+  if (input.drift) input = { ...input, gas: true }; // the drift button also accelerates
 
   const fx = Math.cos(k.h);
   const fz = Math.sin(k.h);
@@ -130,18 +178,27 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   if (k.speed > max) k.speed += (max - k.speed) * Math.min(1, 3 * dt);
 
   // steering: needs some speed to turn, and gets a bit less sharp when fast
-  const s = Math.max(-1, Math.min(1, input.steer));
+  let s = Math.max(-1, Math.min(1, input.steer));
+  if (k.driftDir) {
+    // always turning into the drift; the stick only chooses how tight (0.45..1.25)
+    const into = (s * k.driftDir + 1) / 2; // 0 = counter-steer, 1 = full into the turn
+    s = k.driftDir * (0.45 + 0.8 * into);
+    k.driftCharge += dt * (0.8 + 0.5 * into);
+  }
   const speedFactor = Math.max(-1, Math.min(1, k.speed / 6)) * (1 - 0.3 * Math.min(1, Math.abs(k.speed) / KART.maxSpeed));
   k.h += s * KART.turnRate * speedFactor * dt;
 
-  // velocity follows heading with limited grip → slides in fast corners
+  // Velocity = forward speed along the (new) heading + a sideways slide.
+  // Turning leaves some of the old velocity sideways; grip only damps that
+  // slide. (Grip used to damp the whole velocity, which also swallowed most of
+  // the acceleration: karts took ~20 s to reach top speed.)
   const nfx = Math.cos(k.h);
   const nfz = Math.sin(k.h);
-  const tx = nfx * k.speed;
-  const tz = nfz * k.speed;
-  const grip = Math.min(1, (k.offRoad ? KART.grip * 0.7 : KART.grip) * dt);
-  k.vx += (tx - k.vx) * grip;
-  k.vz += (tz - k.vz) * grip;
+  let lateral = -k.vx * nfz + k.vz * nfx;
+  const grip = Math.min(1, (k.offRoad ? KART.grip * 0.7 : k.driftDir ? KART.grip * 0.55 : KART.grip) * dt);
+  lateral *= 1 - grip;
+  k.vx = nfx * k.speed - nfz * lateral;
+  k.vz = nfz * k.speed + nfx * lateral;
 
   k.x += k.vx * dt;
   k.z += k.vz * dt;

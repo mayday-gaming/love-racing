@@ -307,7 +307,7 @@ async function main() {
         laps: lapsFromUrl(),
         input: (id) => {
           const pl = room.players[id];
-          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake, use: performance.now() < pl.useUntil } : NO_INPUT;
+          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake, drift: pl.drift, use: performance.now() < pl.useUntil } : NO_INPUT;
         },
         onItemState: (id, item, rolling) => {
           const pl = room.players[id];

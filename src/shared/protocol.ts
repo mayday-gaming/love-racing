@@ -14,7 +14,7 @@ export const BOT_NAME = "Cupido";
 export type ToScreen =
   | { t: "hello"; name: string; token?: string; look?: unknown }
   | { t: "look"; look: unknown }
-  | { t: "input"; s: number; g: 0 | 1; b: 0 | 1 } // steer -1..1, gas, brake
+  | { t: "input"; s: number; g: 0 | 1; b: 0 | 1; d?: 0 | 1 } // steer -1..1, gas, brake, drift
   | { t: "ready"; v: boolean }
   | { t: "ping"; ts: number }
   | { t: "rtt"; ms: number }

@@ -26,6 +26,7 @@ export interface PlayerState {
   steer: number;
   gas: boolean;
   brake: boolean;
+  drift: boolean;
   rtt: number | null;
   lastSeen: number;
   look: Look;
@@ -136,6 +137,7 @@ export class GameRoom {
           player.steer = clamp(Number(msg.s) || 0, -1, 1);
           player.gas = msg.g === 1;
           player.brake = msg.b === 1;
+          player.drift = msg.d === 1;
           break;
         case "ping":
           conn.send({ t: "pong", ts: msg.ts } satisfies ToController);
@@ -223,6 +225,7 @@ export class GameRoom {
       steer: 0,
       gas: false,
       brake: false,
+      drift: false,
       rtt: null,
       lastSeen: 0,
       look: sanitizeLook(null, p),
@@ -233,7 +236,7 @@ export class GameRoom {
   private disconnect(pl: PlayerState) {
     pl.conn = null;
     pl.steer = 0;
-    pl.gas = pl.brake = false;
+    pl.gas = pl.brake = pl.drift = false;
     pl.rtt = null;
     this.announceLobby();
     this.changed();

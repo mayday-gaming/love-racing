@@ -193,6 +193,7 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
   let action: Action | null = null;
   let actionStart = 0;
   let actionUntil = 0;
+  let driftYaw = 0;
   let clock = 0;
 
   const act = (a: Action) => {
@@ -221,7 +222,9 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
       if (action && t > actionUntil) action = null;
       const speed = Math.abs(k.speed);
       root.position.set(k.x, 0, k.z);
-      root.rotation.y = -(k.h + k.spinVis);
+      // a held drift swings the tail out (the sim heading stays on the racing line)
+      driftYaw += ((k.driftDir ? k.driftDir * 0.42 : 0) - driftYaw) * 0.18;
+      root.rotation.y = -(k.h + k.spinVis + driftYaw);
 
       // body: lean out of turns, bounce off-road, tiny engine shake
       body.rotation.x = -k.steerVis * 0.07 * Math.min(1, speed / 10) - k.drift * 0.06;
