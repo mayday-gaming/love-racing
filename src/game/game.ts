@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { buildWorld, SKY_HORIZON } from "./render/world";
+import type { Scenery } from "./render/scanno";
 import { buildKart, type KartMesh } from "./render/kartMesh";
 import { Race, formatTime, type Participant, type RaceEvent, type Racer, type Result } from "./sim/race";
 import { HEART_LAKE, Track } from "./sim/track";
@@ -72,6 +73,7 @@ export class Game {
   private itemsRender: ItemsRender;
   private itemState = new Map<number, string>();
   private intro: Intro | null = null;
+  private scenery: Scenery;
   private countTimer: number | undefined;
   private introStart = 0;
   private lights: TrafficLight;
@@ -95,8 +97,11 @@ export class Game {
     this.hudLayer.className = "hud-layer";
     opts.container.append(this.hudLayer);
 
-    this.scene.fog = new THREE.Fog(SKY_HORIZON, 120, 520);
-    this.scene.add(buildWorld(track));
+    // far enough to see the mountains around the lake through the haze
+    this.scene.fog = new THREE.Fog(SKY_HORIZON, 160, 950);
+    const world = buildWorld(track);
+    this.scene.add(world.group);
+    this.scenery = world.scenery;
     this.lights = buildTrafficLight(track);
     this.scene.add(this.lights.group);
     this.scene.add(this.particles.points);
@@ -250,7 +255,7 @@ export class Game {
 
   /** Start the pre-race presentation. */
   playIntro() {
-    this.intro = new Intro(this.race, this.karts, this.opts.container, () => this.chasePose(this.views[0]));
+    this.intro = new Intro(this.race, this.karts, this.opts.container, () => this.chasePose(this.views[0]), this.scenery.viewpoint);
     this.intro.resize(this.opts.container.clientWidth, this.opts.container.clientHeight);
     this.introStart = performance.now();
     this.hudLayer.classList.add("is-hidden");
@@ -399,6 +404,7 @@ export class Game {
     }
 
     const t = now / 1000;
+    this.scenery.update(t);
     let squeal = 0;
     for (const r of this.race.racers) {
       const mood = !this.race.running ? "grid" : r.finishTime !== null ? "finish" : "race";
@@ -555,7 +561,7 @@ export class Game {
           const v = this.views.find((x) => x.racer.id === e.id);
           if (v) {
             v.shake = 0.6;
-            this.banner(v, e.cause === "swan" ? "Il cigno!" : "Colpito!", 1000);
+            this.banner(v, e.cause === "swan" ? "Il cigno!" : e.cause === "bike" ? "La bici!" : "Colpito!", 1000);
           }
           if (human) this.opts.onHit?.(r.id);
           break;

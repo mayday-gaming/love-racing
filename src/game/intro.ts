@@ -29,6 +29,8 @@ export class Intro {
     private karts: Map<number, KartMesh>,
     container: HTMLElement,
     private endPose: () => { pos: THREE.Vector3; look: THREE.Vector3 },
+    /** first shot: the heart-shaped lake seen from the viewpoint */
+    private viewpoint: { pos: THREE.Vector3; look: THREE.Vector3 },
   ) {
     this.perDriver = (INTRO_SECONDS - FLY - SWOOP) / race.racers.length;
     this.el = document.createElement("div");
@@ -80,13 +82,17 @@ export class Intro {
     const cam = this.camera;
 
     if (t < FLY) {
-      // high flyover along the last part of the lap towards the start line
-      const f = ease(t / FLY);
-      const s = L * 0.62 + f * L * 0.3;
-      const p = track.pointAt(s, 0);
-      const ahead = track.pointAt(s + 45, 0);
-      cam.position.set(p.x, 26 - f * 14, p.z);
-      cam.lookAt(ahead.x, 0, ahead.z);
+      // from the Osservatorio del Cuore, the lake shows its heart; then fly
+      // down towards the start line
+      const hold = 1.4;
+      const f = t < hold ? 0 : ease((t - hold) / (FLY - hold));
+      const startP = track.pointAt(L - 40, 0);
+      const startLook = track.pointAt(0, 0);
+      const vp = this.viewpoint;
+      const drift = Math.min(1, t / hold) * 0.06; // slow push-in while holding
+      const from = vp.pos.clone().lerp(vp.look, drift);
+      cam.position.copy(from.lerp(new THREE.Vector3(startP.x, 14, startP.z), f));
+      cam.lookAt(vp.look.clone().lerp(new THREE.Vector3(startLook.x, 2, startLook.z), f));
       this.title.classList.toggle("in", t > 0.3);
       this.title.hidden = false;
       return;

@@ -3,6 +3,8 @@
 
 import * as THREE from "three";
 import type { Track } from "../sim/track";
+import { buildScanno, type Scenery } from "./scanno";
+import { BIKE_CROSSING } from "../sim/items";
 
 export const SKY_TOP = new THREE.Color("#7f8cff");
 export const SKY_HORIZON = new THREE.Color("#ffc6d3");
@@ -43,7 +45,14 @@ function ribbon(track: Track, from: number, to: number, y: number, colors?: (i: 
 }
 
 /** A vertical wall following the track at a lateral offset. */
-function wall(track: Track, lateral: number, height: number, thickness: number): THREE.BufferGeometry {
+function wall(
+  track: Track,
+  lateral: number,
+  height: number,
+  thickness: number,
+  gap: (i: number) => boolean = () => false,
+  base = 0,
+): THREE.BufferGeometry {
   const n = track.samples.length;
   const verts: number[] = [];
   const idx: number[] = [];
@@ -52,10 +61,11 @@ function wall(track: Track, lateral: number, height: number, thickness: number):
     for (const off of [lateral - thickness / 2, lateral + thickness / 2]) {
       const x = p.x - p.tz * off;
       const z = p.z + p.tx * off;
-      verts.push(x, 0, z, x, height, z);
+      verts.push(x, base, z, x, base + height, z);
     }
   }
   for (let i = 0; i < n; i++) {
+    if (gap(i)) continue;
     const a = i * 4;
     const b = a + 4;
     // inner face, outer face, top
@@ -120,14 +130,19 @@ function rng(seed: number) {
   };
 }
 
-export function buildWorld(track: Track): THREE.Group {
+export interface World {
+  group: THREE.Group;
+  scenery: Scenery;
+}
+
+export function buildWorld(track: Track): World {
   const world = new THREE.Group();
   const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
 
   world.add(skyDome());
 
   // ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(700, 48), lambert(GRASS));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(900, 48), lambert(GRASS));
   ground.rotation.x = -Math.PI / 2;
   world.add(ground);
 
@@ -142,24 +157,33 @@ export function buildWorld(track: Track): THREE.Group {
     new THREE.Mesh(ribbon(track, -0.15, 0.15, 0.04, dash), new THREE.MeshLambertMaterial({ vertexColors: true })),
   );
 
-  // hedges at the edge of the world
-  const hedgeMat = new THREE.MeshLambertMaterial({ color: HEDGE, side: THREE.DoubleSide });
-  world.add(new THREE.Mesh(wall(track, track.limit + 0.6, 1.3, 1.2), hedgeMat));
-  world.add(new THREE.Mesh(wall(track, -track.limit - 0.6, 1.3, 1.2), hedgeMat));
+  // Scanno: lake, mountains, village, church, viewpoint, cycle path
+  const scenery = buildScanno(track);
+  world.add(scenery.group);
+  const inner = Math.sign(track.project(track.def.lake.x, track.def.lake.z).lateral) || 1;
 
-  // heart-shaped lake in the infield
-  const lakeShape = heartShape(70);
-  const lake = new THREE.Mesh(
-    new THREE.ShapeGeometry(lakeShape, 24),
-    new THREE.MeshLambertMaterial({ color: "#5ab8e6", emissive: "#1d4f7a", emissiveIntensity: 0.35 }),
-  );
-  lake.rotation.x = -Math.PI / 2;
-  lake.position.set(10, 0.02, 95);
-  world.add(lake);
-  const shore = new THREE.Mesh(new THREE.ShapeGeometry(heartShape(78), 24), lambert("#e8d7a8"));
-  shore.rotation.x = -Math.PI / 2;
-  shore.position.set(10, 0.01, 95.5);
-  world.add(shore);
+  // gaps where the cycle path crosses the road
+  const crossIdx = Math.round((track.length * BIKE_CROSSING) / track.step);
+  const gap = (i: number) => Math.abs(i - crossIdx) < 4 || Math.abs(i - crossIdx - track.samples.length) < 4;
+
+  // outer edge: a hedge; lake side: a low wooden fence so you can see the cyclists
+  const hedgeMat = new THREE.MeshLambertMaterial({ color: HEDGE, side: THREE.DoubleSide });
+  world.add(new THREE.Mesh(wall(track, -inner * (track.limit + 0.6), 1.3, 1.2, gap), hedgeMat));
+  const woodMat = new THREE.MeshLambertMaterial({ color: "#8a5f3c", side: THREE.DoubleSide });
+  for (const y of [0.45, 0.9]) {
+    world.add(new THREE.Mesh(wall(track, inner * (track.limit + 0.6), 0.12, 0.12, gap, y), woodMat));
+  }
+  const postGeo = new THREE.BoxGeometry(0.18, 1.15, 0.18);
+  const posts: THREE.Vector3[] = [];
+  for (let i = 0; i < track.samples.length; i += 3) {
+    if (gap(i)) continue;
+    const p = track.samples[i];
+    const off = inner * (track.limit + 0.6);
+    posts.push(new THREE.Vector3(p.x - p.tz * off, 0.57, p.z + p.tx * off));
+  }
+  const postMesh = new THREE.InstancedMesh(postGeo, woodMat, posts.length);
+  posts.forEach((p, i) => postMesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
+  world.add(postMesh);
 
   // start/finish line and heart arch
   const start = track.at(0);
@@ -195,34 +219,48 @@ export function buildWorld(track: Track): THREE.Group {
   arch.rotation.y = -heading;
   world.add(arch);
 
-  // trees: instanced, outside the hedge and away from the lake
+  // woods of beech and pine, avoiding the lake, path, village and viewpoint
   const rand = rng(7);
   const spots: THREE.Vector3[] = [];
-  for (let tries = 0; spots.length < 260 && tries < 6000; tries++) {
-    const x = -220 + rand() * 470;
-    const z = -110 + rand() * 410;
-    const proj = track.project(x, z);
-    if (Math.abs(proj.lateral) < track.limit + 4) continue;
-    if (Math.hypot(x - 10, z - 95) < 48) continue;
+  for (let tries = 0; spots.length < 520 && tries < 12000; tries++) {
+    const x = -300 + rand() * 640;
+    const z = -200 + rand() * 560;
+    if (scenery.blocked(x, z)) continue;
     spots.push(new THREE.Vector3(x, 0, z));
   }
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 2.4, 6);
-  const crownGeo = new THREE.ConeGeometry(2.6, 6.5, 7);
-  const trunks = new THREE.InstancedMesh(trunkGeo, lambert("#7a5640"), spots.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, lambert("#2f8a5a"), spots.length);
+  const pineGeo = new THREE.ConeGeometry(2.4, 7, 7);
+  const beechGeo = new THREE.IcosahedronGeometry(3, 0);
+  const isPine = spots.map(() => rand() < 0.45);
+  const pines = spots.filter((_, i) => isPine[i]);
+  const beeches = spots.filter((_, i) => !isPine[i]);
+  const trunks = new THREE.InstancedMesh(trunkGeo, lambert("#6e4e3a"), spots.length);
+  const pineMesh = new THREE.InstancedMesh(pineGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), pines.length);
+  const beechMesh = new THREE.InstancedMesh(beechGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), beeches.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
-  const crownColors = ["#2f8a5a", "#3e9e5f", "#ff9eb8", "#2b7a55"].map((c) => new THREE.Color(c));
+  const pineColors = ["#2b5e3f", "#336b45", "#264f37"].map((c) => new THREE.Color(c));
+  const beechColors = ["#4f8a3c", "#5e9944", "#6aa34a", "#8fae46", "#c9a23e"].map((c) => new THREE.Color(c));
   spots.forEach((p, i) => {
-    const s = 0.8 + rand() * 0.8;
+    const s = 0.8 + rand() * 0.9;
     m.compose(new THREE.Vector3(p.x, 1.2 * s, p.z), q, new THREE.Vector3(s, s, s));
     trunks.setMatrixAt(i, m);
-    m.compose(new THREE.Vector3(p.x, (2.4 + 3.2) * s, p.z), q, new THREE.Vector3(s, s, s));
-    crowns.setMatrixAt(i, m);
-    // a few cherry-blossom pink trees
-    crowns.setColorAt(i, crownColors[rand() < 0.18 ? 2 : Math.floor(rand() * 2) === 0 ? 0 : 1]);
   });
-  world.add(trunks, crowns);
+  pines.forEach((p, i) => {
+    const s = 0.9 + rand() * 0.9;
+    m.compose(new THREE.Vector3(p.x, 5.6 * s, p.z), q, new THREE.Vector3(s, s * (1 + rand() * 0.3), s));
+    pineMesh.setMatrixAt(i, m);
+    pineMesh.setColorAt(i, pineColors[i % pineColors.length]);
+  });
+  beeches.forEach((p, i) => {
+    const s = 0.8 + rand() * 0.7;
+    const rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(), rand() * 6, rand()));
+    m.compose(new THREE.Vector3(p.x, 4.6 * s, p.z), rot, new THREE.Vector3(s * 1.1, s, s * 1.1));
+    beechMesh.setMatrixAt(i, m);
+    // mostly green, a few early-autumn yellows
+    beechMesh.setColorAt(i, beechColors[rand() < 0.12 ? 4 : Math.floor(rand() * 4)]);
+  });
+  world.add(trunks, pineMesh, beechMesh);
 
   // light
   world.add(new THREE.HemisphereLight("#ffe6ef", "#5f8f4a", 1.9));
@@ -230,5 +268,5 @@ export function buildWorld(track: Track): THREE.Group {
   sun.position.set(-120, 160, -60);
   world.add(sun);
 
-  return world;
+  return { group: world, scenery };
 }

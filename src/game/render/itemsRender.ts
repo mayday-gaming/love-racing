@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Items } from "../sim/items";
 import type { Racer } from "../sim/race";
 import { toon } from "./driver";
+import { buildBike, type BikeMesh } from "./scanno";
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -146,6 +147,7 @@ export class ItemsRender {
   private projectiles = new Map<number, THREE.Object3D>();
   private traps = new Map<number, THREE.Object3D>();
   private swans: THREE.Group[] = [];
+  private bikes: { mesh: BikeMesh; last: THREE.Vector2 }[] = [];
   private shields = new Map<number, THREE.Mesh>();
   private padMats: THREE.MeshBasicMaterial[] = [];
 
@@ -197,6 +199,14 @@ export class ItemsRender {
         blob.position.set(p.x + Math.cos(i * 1.7) * p.r * 0.5, 0.075, p.z + Math.sin(i * 1.7) * p.r * 0.4);
         this.group.add(blob);
       }
+    }
+
+    let seed = 99;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (const _ of items.bikes) {
+      const mesh = buildBike(rand, 1);
+      this.group.add(mesh.root);
+      this.bikes.push({ mesh, last: new THREE.Vector2() });
     }
 
     for (const _ of items.swans) {
@@ -280,6 +290,15 @@ export class ItemsRender {
       m.children.forEach((c) => {
         if (c.name === "wing") c.rotation.x = Math.sin(t * 3 + i) * 0.2 * (c.userData.side as number);
       });
+    });
+
+    this.items.bikes.forEach((b, i) => {
+      const { mesh, last } = this.bikes[i];
+      const moving = Math.hypot(b.x - last.x, b.z - last.y) > 0.001;
+      last.set(b.x, b.z);
+      mesh.root.position.set(b.x, 0, b.z);
+      mesh.root.rotation.y = -b.h;
+      mesh.update(t, moving);
     });
 
     for (const r of racers) {

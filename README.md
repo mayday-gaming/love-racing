@@ -56,6 +56,10 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
 5. Next: tilt steering by default, drift boost, minimap, more tracks
 
+## The track
+
+**Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
+
 ## Credits
 
 Kart models: [Car Kit](https://kenney.nl/assets/car-kit) by Kenney, CC0 (see `public/models/LICENSE-kenney.txt`).
