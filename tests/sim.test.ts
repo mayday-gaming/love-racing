@@ -253,3 +253,13 @@ test("engine classes change top speed", async () => {
   const r = new Race(track, [], 3, () => 0.5, { items: false });
   assert.equal(r.items.boxes.length, 0);
 });
+
+test("ghost: recorded laps replay smoothly", async () => {
+  const { GhostRecorder, ghostPose } = await import("../src/game/ghost.ts");
+  const rec = new GhostRecorder();
+  for (let t = 0; t <= 2; t += 1 / 60) rec.sample(t, t * 10, 0, 0.5);
+  const g = { track: "x", name: "a", look: defaultLook(0), time: 2, frames: rec.finishLap() };
+  const p = ghostPose(g, 1.025)!;
+  assert.ok(Math.abs(p.x - 10.25) < 0.2, `x ${p.x}`);
+  assert.equal(ghostPose(g, 5), null);
+});

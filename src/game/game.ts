@@ -8,7 +8,8 @@ import { trackById } from "./sim/tracks";
 import { buildKart, type KartMesh } from "./render/kartMesh";
 import { BATTLE_TIME, Race, formatTime, type Participant, type RaceEvent, type RaceOptions, type Racer, type Result } from "./sim/race";
 import { Track } from "./sim/track";
-import { driftLevel, type KartInput } from "./sim/kart";
+import { driftLevel, type KartInput, type KartState } from "./sim/kart";
+import { GhostRecorder, ghostPose, type GhostLap } from "./ghost";
 
 const DRIFT_COLORS = ["#5cc8ff", "#ff9a2e", "#ff5fd2"];
 import { Particles, burstConfetti, burstHearts, burstStars } from "./render/particles";
@@ -55,6 +56,10 @@ export interface GameOptions {
   onEvent?: (e: RaceEvent & { place: number }) => void;
   /** engine class, items, battle */
   race?: RaceOptions;
+  /** time trial: the record lap to race against */
+  ghost?: GhostLap | null;
+  /** a human just set the best lap seen so far on this track */
+  onGhost?: (g: GhostLap) => void;
   /** a human's item slot changed (for the phone) */
   onItemState?: (id: number, item: ItemKind | null, rolling: boolean) => void;
   /** a human got hit (vibrate the phone) */
@@ -71,6 +76,10 @@ export class Game {
   private turbosSeen = new Map<number, number>();
   private tricksSeen = new Map<number, number>();
   private seatsSwapped = new Map<number, boolean>();
+  private recorders = new Map<number, GhostRecorder>();
+  private ghost: GhostLap | null = null;
+  private ghostMesh: KartMesh | null = null;
+  private ghostKart: KartState | null = null;
   private karts = new Map<number, KartMesh>();
   private raf = 0;
   private last = performance.now();
@@ -121,9 +130,15 @@ export class Game {
       mesh.update(r.kart, 0, "grid");
       if (this.race.battle) mesh.setBalloons(r.balloons);
       mesh.tag.layers.set(1 + r.id);
+      for (const o of mesh.ownViewHidden) o.traverse((c) => c.layers.set(1 + r.id));
       this.scene.add(mesh.root);
       this.karts.set(r.id, mesh);
     }
+
+    // ghost laps: record every human's laps; in the time trial, show the record one
+    for (const r of this.race.racers) if (!r.bot) this.recorders.set(r.id, new GhostRecorder());
+    this.ghost = opts.ghost ?? null;
+    if (opts.ghost !== undefined) this.showGhost(this.ghost);
 
     this.emotes = new Emotes(this.race, this.karts, (r) =>
       burstHearts(this.particles, r.kart.x + Math.cos(r.kart.h) * 1.5, r.kart.z + Math.sin(r.kart.h) * 1.5, "#ff4f7b", 8),
@@ -404,6 +419,7 @@ export class Game {
         if (pv) this.banner(pv, e.left ? `${e.left === 1 ? "Ultimo palloncino!" : `${e.left} palloncini`}` : "Fuori!", 1200);
         continue;
       }
+      if (e.type === "lap") this.lapDone(r);
       if (e.type === "finish") {
         burstConfetti(this.particles, r.kart.x, r.kart.z);
         this.confettiAt.set(r.id, now + 900);
@@ -425,6 +441,7 @@ export class Game {
 
     const t = now / 1000;
     this.scenery.update(t);
+    this.updateGhosts(t);
     let squeal = 0;
     for (const r of this.race.racers) {
       const mood = !this.race.running ? "grid" : r.finishTime !== null ? "finish" : "race";
@@ -698,6 +715,64 @@ export class Game {
   }
 
   private paused = false;
+
+  /** (Re)build the see-through ghost kart for a record lap. */
+  private showGhost(g: GhostLap | null) {
+    if (this.ghostMesh) this.scene.remove(this.ghostMesh.root);
+    this.ghostMesh = null;
+    if (!g) return;
+    const mesh = buildKart(g.look, `${g.name} ${formatTime(g.time)}`, "#c9c3e6");
+    mesh.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.material) return;
+      const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((mat) => {
+        const c = mat.clone();
+        c.transparent = true;
+        c.opacity = 0.4;
+        c.depthWrite = false;
+        return c;
+      });
+      m.material = Array.isArray(m.material) ? mats : mats[0];
+      m.castShadow = false;
+    });
+    mesh.root.visible = false;
+    this.scene.add(mesh.root);
+    this.ghostMesh = mesh;
+    this.ghostKart = { ...this.race.racers[0].kart };
+  }
+
+  /** Record laps, and move the ghost along with the first human's lap. */
+  private updateGhosts(t: number) {
+    for (const r of this.race.racers) {
+      const rec = this.recorders.get(r.id);
+      if (rec && r.lap >= 1 && r.finishTime === null) rec.sample(this.race.time - r.lapStart, r.kart.x, r.kart.z, r.kart.h);
+    }
+    if (!this.ghostMesh || !this.ghost || !this.ghostKart) return;
+    const me = this.race.racers.find((r) => !r.bot);
+    const pose = me && me.lap >= 1 && me.finishTime === null ? ghostPose(this.ghost, this.race.time - me.lapStart) : null;
+    this.ghostMesh.root.visible = !!pose;
+    if (!pose) return;
+    const k = this.ghostKart;
+    const prev = { x: k.x, z: k.z };
+    Object.assign(k, pose);
+    k.speed = Math.hypot(k.x - prev.x, k.z - prev.z) * 60;
+    this.ghostMesh.update(k, t, "race");
+  }
+
+  /** A lap just ended for `r`: keep it if it beats the best ghost. */
+  private lapDone(r: Racer) {
+    const rec = this.recorders.get(r.id);
+    if (!rec) return;
+    const frames = rec.finishLap();
+    const time = r.laps[r.laps.length - 1];
+    if (time === undefined || frames.length < 30) return;
+    if (this.ghost && this.ghost.time <= time) return;
+    const g: GhostLap = { track: this.race.track.def.id, name: r.name, look: r.look, time, frames };
+    const showing = !!this.ghostMesh || this.opts.ghost !== undefined;
+    this.ghost = g;
+    this.opts.onGhost?.(g);
+    if (showing) this.showGhost(g);
+  }
 
   /** Freeze the race (pause menu). */
   setPaused(on: boolean) {

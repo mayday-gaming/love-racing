@@ -10,6 +10,7 @@ import { hostRoom, netMode, RoomTakenError, type Host } from "../shared/transpor
 import { randomCode, isValidCode, BOT_NAME, GP_NAME } from "../shared/protocol";
 import { buildMenu, renderMenu } from "./menuView";
 import { MenuScene } from "../game/menuScene";
+import { loadGhost, saveGhost } from "../game/ghost";
 import { effectiveKind, type Kind } from "./menu";
 import { duelOf, loadRivalry, recordCup, recordRace, saveRivalry, titlesFor, type RaceNews } from "./rivalry";
 import { Game } from "../game/game";
@@ -381,6 +382,11 @@ async function main() {
         participants: room.participants(),
         trackId: room.trackId,
         laps: lapsFromUrl() ?? room.menu.settings.laps,
+        ghost: room.kind === "trial" ? loadGhost(room.trackId) : undefined,
+        onGhost: (g) => {
+          const stored = loadGhost(g.track);
+          if (!stored || g.time < stored.time) saveGhost(g);
+        },
         race: {
           cc: room.menu.settings.cc,
           items: room.kind !== "trial" && (room.kind === "battle" || room.menu.settings.items),

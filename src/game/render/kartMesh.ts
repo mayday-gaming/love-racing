@@ -25,6 +25,8 @@ export interface KartMesh {
   swapSeats(): void;
   /** Battle: show this many balloons tied to the kart (0 hides them) */
   setBalloons(n: number): void;
+  /** things that would block this kart's own chase camera (balloons) */
+  ownViewHidden: THREE.Object3D[];
 }
 
 function nameTag(name: string, color: string): THREE.Sprite {
@@ -247,6 +249,7 @@ export function buildKart(look: Look, name: string, tagColor: string, partnerLoo
     get driver() {
       return driver;
     },
+    ownViewHidden: balloons,
     setBalloons(n) {
       balloons.forEach((b, i) => (b.visible = i < n));
     },
