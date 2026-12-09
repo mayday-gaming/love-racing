@@ -14,6 +14,8 @@ import {
   BOT_NAME,
   type Phase,
   type GpInfo,
+  type Mode,
+  type Role,
   type ToController,
   type ToScreen,
 } from "../shared/protocol";
@@ -60,6 +62,8 @@ const state = {
   rtt: null as number | null,
   lastPong: 0,
   steerMode: "touch" as "touch" | "tilt",
+  mode: "duel" as Mode,
+  role: "solo" as Role,
   tiltNeutral: null as number | null,
   tiltAngle: 0,
 };
@@ -263,6 +267,12 @@ function onMessage(msg: ToController) {
       state.humans = msg.humans;
       setReady(state.ready);
       $("#pick-track").textContent = `${msg.trackName} ›`;
+      state.mode = msg.mode;
+      $("#pick-mode").textContent = msg.mode === "team" ? "Double Dash ›" : "Sfida ›";
+      $("#pick-mode").hidden = state.phase !== "lobby" || msg.humans < 2;
+      break;
+    case "role":
+      setRole(msg.role, msg.mate);
       break;
     case "hud":
       $("#phase").textContent = `${msg.place}° · Giro ${msg.lap}/${msg.laps}`;
@@ -310,6 +320,7 @@ function setPhase(phase: Phase, n?: number) {
   $("#ready").hidden = phase !== "lobby";
   $("#edit-look").hidden = phase !== "lobby";
   $("#pick-track").hidden = phase !== "lobby";
+  $("#pick-mode").hidden = phase !== "lobby" || state.humans < 2;
   $("#skip").hidden = phase !== "intro";
   if (phase !== "lobby") closeLookSheet(false);
   window.clearTimeout(goTimer);
@@ -369,6 +380,24 @@ function showResult(place: number, time: string, vsBot: boolean, gp?: GpInfo) {
   $("#rematch").textContent = gp ? (gp.done ? "Nuovo Gran Premio" : "Prossima gara") : "Rivincita";
   $("#result").hidden = false;
   vibrate(won ? [80, 60, 80, 60, 200] : 120);
+}
+
+/** Double Dash: the driver gets the wheel and pedals; the navigator items, tricks and the swap. */
+function setRole(role: Role, mate?: string) {
+  state.role = role;
+  const nav = role === "navigator";
+  document.body.classList.toggle("is-navigator", nav);
+  document.body.classList.toggle("is-team", role !== "solo");
+  $("#mate-zone").hidden = !nav;
+  $("#steer-zone").hidden = nav;
+  $("#swap-drive").hidden = role !== "driver";
+  if (mate) $("#mate-help").textContent = `Guida ${mate}. Tu lanci gli oggetti e premi Trick nei salti.`;
+  $("#drift").firstChild!.textContent = nav ? "Trick" : "Drift";
+  // let go of everything when the seats change
+  state.steer = 0;
+  state.gas = state.brake = state.drift = false;
+  document.querySelectorAll(".pedal-btn.is-down").forEach((b) => b.classList.remove("is-down"));
+  if (role !== "solo") vibrate([40, 40, 40]);
 }
 
 // ---------------------------------------------------------------- input
@@ -562,6 +591,15 @@ $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));
 $("#skip").addEventListener("click", () => send({ t: "skip" }));
 $("#pick-track").addEventListener("click", () => send({ t: "pick", track: "next" }));
+$("#pick-mode").addEventListener("click", () => send({ t: "mode", mode: state.mode === "team" ? "duel" : "team" }));
+$("#swap").addEventListener("click", () => {
+  vibrate(30);
+  send({ t: "swap" });
+});
+$("#swap-drive").addEventListener("click", () => {
+  vibrate(30);
+  send({ t: "swap" });
+});
 $("#use").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (($("#use") as HTMLButtonElement).disabled) return;

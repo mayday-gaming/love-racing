@@ -21,6 +21,8 @@ export interface KartMesh {
   tag: THREE.Sprite;
   driver: Driver;
   update(k: KartState, t: number, mood: Mood): void;
+  /** Double Dash: swap who sits at the wheel and who rides on the back */
+  swapSeats(): void;
 }
 
 function nameTag(name: string, color: string): THREE.Sprite {
@@ -160,7 +162,7 @@ function proceduralChassis(look: Look, body: THREE.Group, root: THREE.Group): Ch
   };
 }
 
-export function buildKart(look: Look, name: string, tagColor: string): KartMesh {
+export function buildKart(look: Look, name: string, tagColor: string, partnerLook?: Look): KartMesh {
   const root = new THREE.Group();
   const body = new THREE.Group(); // leans and bounces
   root.add(body);
@@ -179,11 +181,22 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
   const chassis = model ? kenneyChassis(model, body) : proceduralChassis(look, body, root);
   const wheelRing = chassis.wheelRing;
 
-  // driver in the seat
-  const driver = buildDriver(look);
-  driver.root.position.copy(chassis.seat);
-  driver.root.scale.setScalar(0.95);
+  // driver in the seat (and, in Double Dash, a partner standing on the back)
+  let driver = buildDriver(look);
+  const seats = [
+    { pos: chassis.seat.clone(), scale: 0.95 },
+    { pos: chassis.seat.clone().add(new THREE.Vector3(-0.8, 0.22, 0.5)), scale: 0.72 },
+  ];
+  driver.root.position.copy(seats[0].pos);
+  driver.root.scale.setScalar(seats[0].scale);
   body.add(driver.root);
+  let partner: Driver | null = null;
+  if (partnerLook) {
+    partner = buildDriver(partnerLook);
+    partner.root.position.copy(seats[1].pos);
+    partner.root.scale.setScalar(seats[1].scale);
+    body.add(partner.root);
+  }
 
   const tag = nameTag(name, tagColor);
   root.add(tag);
@@ -205,7 +218,18 @@ export function buildKart(look: Look, name: string, tagColor: string): KartMesh 
   return {
     root,
     tag,
-    driver,
+    get driver() {
+      return driver;
+    },
+    swapSeats() {
+      if (!partner) return;
+      [driver, partner] = [partner, driver];
+      driver.root.position.copy(seats[0].pos);
+      driver.root.scale.setScalar(seats[0].scale);
+      partner.root.position.copy(seats[1].pos);
+      partner.root.scale.setScalar(seats[1].scale);
+      partner.setExpression("normal");
+    },
     react(expression, a, seconds = 2) {
       driver.setExpression(expression);
       exprUntil = clock + seconds;

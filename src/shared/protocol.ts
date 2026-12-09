@@ -3,6 +3,10 @@
 
 export const MAX_PLAYERS = 2;
 
+/** duel: one kart each. team (Double Dash): both phones drive one kart together. */
+export type Mode = "duel" | "team";
+export type Role = "solo" | "driver" | "navigator";
+
 export type Phase = "lobby" | "intro" | "countdown" | "race" | "results";
 
 /** Length of the pre-race presentation (flyover + drivers + swoop), seconds. */
@@ -22,7 +26,11 @@ export type ToScreen =
   | { t: "use" }
   | { t: "skip" }
   /** choose a track by id, or "next" to cycle */
-  | { t: "pick"; track: string };
+  | { t: "pick"; track: string }
+  /** lobby: race each other, or share one kart against the bot */
+  | { t: "mode"; mode: Mode }
+  /** Double Dash: swap driver and navigator */
+  | { t: "swap" };
 
 /** Screen → controller */
 export type ToController =
@@ -32,7 +40,9 @@ export type ToController =
   | { t: "phase"; phase: Phase; n?: number }
   | { t: "ready"; v: boolean }
   /** how many phones are connected (1 → the ready button offers a race against the bot) */
-  | { t: "lobby"; humans: number; track: string; trackName: string }
+  | { t: "lobby"; humans: number; track: string; trackName: string; mode: Mode }
+  /** what this phone does in the race: its own kart, or one seat of a shared kart */
+  | { t: "role"; role: Role; mate?: string }
   /** live race info for the phone's top bar */
   | { t: "hud"; place: number; lap: number; laps: number }
   | { t: "result"; place: number; of: number; time: string; vsBot: boolean; gp?: GpInfo }

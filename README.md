@@ -55,7 +55,8 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 3. ✅ Chibi drivers you design on your phone, synthesised racing music and sound effects, drift smoke, hearts and confetti
 4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
 5. ✅ Three tracks (Scanno, Loch Ness, Skye), drift with mini-turbo, jump ramps and tricks, Gran Premio and the saved rivalry
-6. Next: Double Dash (two phones on one kart), tilt steering by default
+6. ✅ Double Dash: two phones on one kart against Cupido
+7. Next: tilt steering by default
 
 ## The tracks
 
@@ -64,6 +65,10 @@ Pick a track from the lobby (on the screen, or with the "Pista" button on the ph
 - **Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
 - **Loch Ness**: the shore road along the dark loch, Urquhart Castle on its promontory, the hills, then Inverness with its castle, cathedral and two bridges over the River Ness. Nessie crosses the road now and then.
 - **Skye e Tobermory**: Tobermory's harbour front with its painted houses, the ferry and the lighthouse, then Skye's moors with dry-stone walls, the Old Man of Storr, the Quiraing and the Fairy Pools — in the drizzle, with sheep and Highland cows on the road.
+
+## Double Dash
+
+Switch the lobby to **Double Dash** (on the screen, or the mode button on a phone) and the two of you share one kart against Cupido. One phone drives (wheel, pedals, drift); the other is the navigator, who fires the items and does the tricks off the ramps. Tap **Scambio** at any time to swap seats, and the two drivers swap places on the kart too.
 
 ## Gran Premio and the rivalry
 

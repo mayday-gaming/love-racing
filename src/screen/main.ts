@@ -173,6 +173,10 @@ function hintFor(room: GameRoom): string {
       : `Aspettate il secondo pilota, oppure premete «Sfida ${BOT_NAME}» sul telefono per correre contro il bot.`;
   }
   const waiting = room.players.filter((pl) => pl?.conn && !pl.ready).map((pl) => pl!.name);
+  if (room.mode === "team" && waiting.length) {
+    const [a, b] = present;
+    return `Double Dash: ${a.name} guida, ${b.name} fa da navigatore (oggetti e trick). Potete scambiarvi in corsa. Premete Pronto.`;
+  }
   if (waiting.length) return `Quando siete pronti premete Pronto sul telefono. Aspettiamo ${waiting.join(" e ")}.`;
   return "";
 }
@@ -358,6 +362,8 @@ async function main() {
 
   const room = new GameRoom(host);
   const rivalry = loadRivalry();
+  room.onSwap(() => game?.swapSeats(0, room.teamDriver !== seatBase));
+  $("#mode").addEventListener("click", () => room.setMode(room.mode === "team" ? "duel" : "team"));
   buildTrackCards((id) => room.pickTrack(id));
   const slots = [...document.querySelectorAll<HTMLElement>(".slot")];
   let game: Game | null = null;
@@ -369,34 +375,49 @@ async function main() {
     game = null;
   };
 
+  let seatBase = 0;
   const createGame = () => {
+      seatBase = room.teamDriver;
       game = new Game({
         container: $("#game"),
         participants: room.participants(),
         trackId: room.trackId,
         laps: lapsFromUrl(),
         input: (id) => {
+          const now = performance.now();
+          const team = room.teamPhones;
+          if (team && id === 0) {
+            // Double Dash: the driver drives; the navigator fires items and does the tricks
+            const { driver: d, navigator: n } = team;
+            const air = !!game?.race.racers[0]?.kart.air;
+            return {
+              steer: d.conn ? d.steer : 0,
+              gas: !!d.conn && d.gas,
+              brake: !!d.conn && d.brake,
+              drift: (!!d.conn && d.drift) || (air && !!n.conn && n.drift),
+              use: now < n.useUntil || now < d.useUntil,
+            };
+          }
           const pl = room.players[id];
-          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake, drift: pl.drift, use: performance.now() < pl.useUntil } : NO_INPUT;
+          return pl?.conn ? { steer: pl.steer, gas: pl.gas, brake: pl.brake, drift: pl.drift, use: now < pl.useUntil } : NO_INPUT;
         },
         onItemState: (id, item, rolling) => {
-          const pl = room.players[id];
-          if (pl?.conn) {
+          for (const pl of room.phonesOf(id)) {
             room.send(pl, { t: "item", icon: item ? ITEMS[item].icon : null, name: item ? ITEMS[item].name : null, rolling });
           }
         },
         onHit: (id) => {
-          const pl = room.players[id];
-          if (pl?.conn) room.send(pl, { t: "hit" });
+          for (const pl of room.phonesOf(id)) room.send(pl, { t: "hit" });
         },
         onFinish: (results) => {
           const trackId = room.trackId;
           room.finishRace(results.map((r) => ({ ...r, time: formatTime(r.time) })));
-          const news = recordRace(rivalry, { trackId, results });
+          // a shared kart is teamwork, not part of the head-to-head
+          const news = room.teamRace ? { records: [], personal: [] } : recordRace(rivalry, { trackId, results });
           const gp = room.gp ? { race: room.gp.race + 1, of: TRACKS.length, wins: [...room.gp.wins], done: room.gpDone } : null;
           if (gp?.done) {
             const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
-            if (!champ.bot) recordCup(rivalry, champ.name);
+            if (!champ.bot && !room.teamRace) recordCup(rivalry, champ.name);
           }
           saveRivalry(rivalry);
           const humans = results.filter((r) => !r.bot);
@@ -437,8 +458,8 @@ async function main() {
       hudTimer = window.setInterval(() => {
         if (!game) return;
         for (const r of game.race.racers) {
-          const pl = room.players[r.id];
-          if (pl?.conn && !r.bot) {
+          if (r.bot) continue;
+          for (const pl of room.phonesOf(r.id)) {
             room.send(pl, { t: "hud", place: game.race.place(r), lap: game.race.displayLap(r), laps: game.race.totalLaps });
           }
         }
@@ -466,6 +487,10 @@ async function main() {
       c.setAttribute("aria-pressed", String(c.dataset.track === room.selection)),
     );
     $("#hint").textContent = hintFor(room);
+    const team = room.mode === "team";
+    $("#mode").setAttribute("aria-pressed", String(team));
+    $("#mode-label").textContent = team ? "Double Dash: un kart in due contro Cupido" : "Sfida: un kart a testa";
+    document.body.classList.toggle("is-team", team);
     renderLights(room, render, (lit) => game?.setLights(lit));
   };
   room.onChange(() => {

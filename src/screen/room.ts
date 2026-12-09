@@ -15,6 +15,7 @@ import {
   GP_ID,
   GP_NAME,
   type GpInfo,
+  type Mode,
   type Phase,
   type ToController,
   type ToScreen,
@@ -83,6 +84,15 @@ export class GameRoom {
   trackId = TRACKS[0].id;
   /** what was picked in the lobby: a track id, or GP_ID for the Gran Premio */
   selection = TRACKS[0].id;
+  /** duel (a kart each) or team (Double Dash: one kart, two phones) */
+  mode: Mode = "duel";
+  /** the race running now is a Double Dash one */
+  teamRace = false;
+  /** Double Dash: the slot whose phone drives (the other is the navigator) */
+  teamDriver = 0;
+  private swapAt = 0;
+  private swapListeners: (() => void)[] = [];
+
   /** the Gran Premio under way: which race (0-based) and race wins per slot */
   gp: { race: number; wins: number[] } | null = null;
 
@@ -104,15 +114,108 @@ export class GameRoom {
 
   private announceLobby() {
     const trackName = this.selection === GP_ID ? GP_NAME : trackById(this.trackId).name;
-    this.broadcast({ t: "lobby", humans: this.humans.length, track: this.selection, trackName });
+    this.broadcast({
+      t: "lobby",
+      humans: this.humans.length,
+      track: this.selection,
+      trackName,
+      mode: this.mode,
+    });
+  }
+
+  setMode(mode: Mode) {
+    if (this.phase !== "lobby") return;
+    this.mode = mode === "team" ? "team" : "duel";
+    this.announceLobby();
+    this.changed();
+  }
+
+  /** Called when driver and navigator swap seats. */
+  onSwap(cb: () => void) {
+    this.swapListeners.push(cb);
+  }
+
+  /** Double Dash: swap driver and navigator (a short cooldown avoids double taps). */
+  swapSeats() {
+    if (!this.teamRace || !["intro", "countdown", "race"].includes(this.phase)) return;
+    const now = performance.now();
+    if (now - this.swapAt < 1200) return;
+    this.swapAt = now;
+    this.teamDriver = 1 - this.teamDriver;
+    for (const pl of this.players) if (pl) pl.steer = 0;
+    this.sendRoles();
+    this.swapListeners.forEach((cb) => cb());
+    this.changed();
+  }
+
+  /** The phones that ride kart `id`: one in a duel, both in a Double Dash. */
+  phonesOf(id: number): PlayerState[] {
+    if (this.teamRace) return id === 0 ? this.humans : [];
+    const pl = this.players[id];
+    return pl?.conn ? [pl] : [];
+  }
+
+  get teamPhones(): { driver: PlayerState; navigator: PlayerState } | null {
+    if (!this.teamRace) return null;
+    const driver = this.players[this.teamDriver];
+    const navigator = this.players[1 - this.teamDriver];
+    return driver && navigator ? { driver, navigator } : null;
+  }
+
+  private sendRoles() {
+    const team = this.teamPhones;
+    for (const pl of this.players) {
+      if (!pl) continue;
+      if (!team) this.send(pl, { t: "role", role: "solo" });
+      else {
+        const mate = pl === team.driver ? team.navigator : team.driver;
+        this.send(pl, {
+          t: "role",
+          role: pl === team.driver ? "driver" : "navigator",
+          mate: mate.name,
+        });
+      }
+    }
   }
 
   /** Who races: connected phones, and Cupido the bot in any empty seat. */
   participants(): Participant[] {
+    const team = this.teamPhones;
+    if (team) {
+      return [
+        {
+          id: 0,
+          name: `${team.driver.name} & ${team.navigator.name}`,
+          color: PLAYER_COLORS[0],
+          bot: false,
+          look: team.driver.look,
+          partner: team.navigator.look,
+        },
+        {
+          id: 1,
+          name: BOT_NAME,
+          color: PLAYER_COLORS[1],
+          bot: true,
+          look: CUPIDO_LOOK,
+        },
+      ];
+    }
     return this.players.map((pl, p) =>
       pl?.conn
-        ? { id: p, name: pl.name, color: PLAYER_COLORS[p], bot: false, look: pl.look }
-        : { id: p, name: BOT_NAME, color: PLAYER_COLORS[p], bot: true, look: CUPIDO_LOOK },
+        ? {
+            id: p,
+            name: pl.name,
+            color: PLAYER_COLORS[p],
+            bot: false,
+            look: pl.look,
+          }
+        : {
+            id: p,
+            name: BOT_NAME,
+            color: PLAYER_COLORS[p],
+            bot: true,
+            look: CUPIDO_LOOK,
+          },
     );
   }
 
@@ -177,6 +280,12 @@ export class GameRoom {
         case "rematch":
           this.rematch();
           break;
+        case "mode":
+          this.setMode(msg.mode);
+          return;
+        case "swap":
+          this.swapSeats();
+          return;
       }
       this.changed();
     });
@@ -187,7 +296,7 @@ export class GameRoom {
   }
 
   private claimSlot(conn: Conn, rawName: string, token?: string, look?: unknown): PlayerState | null {
-    let slot = token ? this.players.find((pl) => pl?.token === token) ?? null : null;
+    let slot = token ? (this.players.find((pl) => pl?.token === token) ?? null) : null;
     const rejoin = !!slot;
 
     if (!slot) {
@@ -272,6 +381,8 @@ export class GameRoom {
 
   private maybeStart() {
     if (this.phase === "lobby" && this.allReady) {
+      this.teamRace = this.mode === "team" && this.humans.length === 2;
+      this.teamDriver = 0;
       this.gp = this.selection === GP_ID ? { race: 0, wins: [0, 0] } : null;
       if (this.gp) this.trackId = TRACKS[0].id;
       this.startCountdown();
@@ -282,6 +393,9 @@ export class GameRoom {
   private startCountdown() {
     window.clearInterval(this.timer);
     window.clearTimeout(this.introTimer);
+    // a phone left since the last race: back to a kart each
+    if (this.teamRace && this.humans.length < 2) this.teamRace = false;
+    this.sendRoles();
     this.setPhase("intro");
     this.changed();
     this.introTimer = window.setTimeout(() => this.beginCountdown(), INTRO_SECONDS * 1000);
@@ -319,18 +433,26 @@ export class GameRoom {
     const winner = results.find((r) => r.place === 1);
     if (this.gp && winner) this.gp.wins[winner.id]++;
     for (const r of results) {
-      const pl = this.players[r.id];
-      if (!pl?.conn || r.bot) continue;
-      const gp: GpInfo | undefined = this.gp
-        ? {
-            race: this.gp.race + 1,
-            of: TRACKS.length,
-            mine: this.gp.wins[r.id],
-            theirs: this.gp.wins[1 - r.id],
-            done: this.gp.race === TRACKS.length - 1,
-          }
-        : undefined;
-      this.send(pl, { t: "result", place: r.place, of: results.length, time: r.time, vsBot, gp });
+      for (const pl of this.phonesOf(r.id)) {
+        if (r.bot) continue;
+        const gp: GpInfo | undefined = this.gp
+          ? {
+              race: this.gp.race + 1,
+              of: TRACKS.length,
+              mine: this.gp.wins[r.id],
+              theirs: this.gp.wins[1 - r.id],
+              done: this.gp.race === TRACKS.length - 1,
+            }
+          : undefined;
+        this.send(pl, {
+          t: "result",
+          place: r.place,
+          of: results.length,
+          time: r.time,
+          vsBot,
+          gp,
+        });
+      }
     }
     this.setPhase("results");
     this.changed();
@@ -352,6 +474,8 @@ export class GameRoom {
     window.clearTimeout(this.introTimer);
     this.countdown = 0;
     this.gp = null;
+    this.teamRace = false;
+    this.sendRoles();
     this.trackId = this.selection === GP_ID ? TRACKS[0].id : this.selection;
     for (const pl of this.players) {
       if (pl) {

@@ -12,6 +12,8 @@ export interface Participant {
   color: string;
   bot: boolean;
   look: Look;
+  /** Double Dash: the second driver riding on the back */
+  partner?: Look;
 }
 
 export interface Racer extends Participant, Holder {

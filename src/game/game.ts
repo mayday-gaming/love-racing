@@ -68,6 +68,7 @@ export class Game {
   private views: View[] = [];
   private turbosSeen = new Map<number, number>();
   private tricksSeen = new Map<number, number>();
+  private seatsSwapped = new Map<number, boolean>();
   private karts = new Map<number, KartMesh>();
   private raf = 0;
   private last = performance.now();
@@ -114,7 +115,7 @@ export class Game {
     this.scene.add(this.particles.points);
 
     for (const r of this.race.racers) {
-      const mesh = buildKart(r.look, r.name, r.color);
+      const mesh = buildKart(r.look, r.name, r.color, r.partner);
       mesh.update(r.kart, 0, "grid");
       mesh.tag.layers.set(1 + r.id);
       this.scene.add(mesh.root);
@@ -674,6 +675,21 @@ export class Game {
       burstHearts(this.particles, k.x, k.z, r.color, 5, 0.55);
       this.confettiAt.set(r.id, now + 700);
     }
+  }
+
+  /** Double Dash: show the swap (seats, a puff of hearts, a banner). */
+  swapSeats(id: number, swapped: boolean) {
+    const mesh = this.karts.get(id);
+    const r = this.race.racers.find((x) => x.id === id);
+    if (!mesh || !r) return;
+    if (this.seatsSwapped.get(id) !== swapped) {
+      this.seatsSwapped.set(id, swapped);
+      mesh.swapSeats();
+    }
+    burstHearts(this.particles, r.kart.x, r.kart.z, r.color, 10, 0.7);
+    audio.sfx("got");
+    const v = this.views.find((w) => w.racer.id === id);
+    if (v) this.banner(v, "Cambio!", 900);
   }
 
   dispose() {

@@ -585,3 +585,47 @@ body.controller[data-p="1"] {
 .fs-tip p {
   margin: 0;
 }
+
+/* Double Dash: the navigator's half of the pad */
+
+.mate-zone {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.8rem;
+  padding: 1.2rem 1.4rem;
+  border-radius: 24px;
+  background: var(--asphalt-2);
+}
+
+.mate-zone[hidden] {
+  display: none;
+}
+
+.mate-title {
+  margin: 0;
+  font: 400 1.6rem/1 var(--display);
+  color: var(--sun);
+}
+
+.mate-help {
+  margin: 0;
+  color: var(--muted);
+}
+
+.swap-btn {
+  align-self: start;
+}
+
+.is-navigator .pedal-btn.brake,
+.is-navigator .pedal-btn.gas {
+  display: none;
+}
+
+.is-navigator .pedals {
+  grid-template-columns: 1fr;
+}
+
+.is-navigator .pedal-btn.drift small {
+  display: none;
+}
