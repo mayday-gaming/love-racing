@@ -45,17 +45,17 @@ export interface KartState {
 }
 
 export const KART = {
-  maxSpeed: 34, // ~122 km/h
-  offRoadMax: 14,
+  maxSpeed: 42, // ~150 km/h
+  offRoadMax: 17,
   reverseMax: 7,
-  accel: 22,
-  brake: 38,
+  accel: 30,
+  brake: 45,
   reverseAccel: 9,
   drag: 0.35,
   rolling: 2.2,
   offRoadDrag: 2.8,
-  turnRate: 2.6, // rad/s at full lock and moderate speed
-  grip: 7, // how fast velocity aligns with heading
+  turnRate: 2.9, // rad/s at full lock and moderate speed
+  grip: 8, // how fast velocity aligns with heading
   radius: 1.25,
 };
 
@@ -111,7 +111,7 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
 
   // throttle / brake / reverse
   if (k.boost > 0) {
-    k.speed += 40 * dt; // turbo pushes even without gas
+    k.speed += 48 * dt; // turbo pushes even without gas
   } else if (input.gas && !input.brake) {
     const headroom = Math.max(0, 1 - k.speed / max);
     k.speed += KART.accel * k.power * (0.35 + 0.65 * headroom) * dt;

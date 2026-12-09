@@ -33,7 +33,7 @@ export function botInput(
   const inside = Math.max(-1, Math.min(1, turn / 0.8)) * track.halfWidth * 0.45;
   bot.line = Math.sin(t * 0.35 + bot.linePhase) * 1.5 + inside;
 
-  const lookahead = 7 + speed * 0.55;
+  const lookahead = 8 + speed * 0.5;
   const target = track.pointAt(k.s + lookahead, bot.line);
   const desired = Math.atan2(target.z - k.z, target.x - k.x);
   let err = desired - k.h;
@@ -44,7 +44,7 @@ export function botInput(
 
   // Corner speed: the sharper the next 30 m, the slower we want to be.
   const sharp = Math.abs(track.turnAhead(k.s + speed * 0.4, 30));
-  const cornerSpeed = 34 - Math.min(1, sharp / 1.4) * 17;
+  const cornerSpeed = 42 - Math.min(1, sharp / 1.4) * 21;
   const tooFast = speed > cornerSpeed + 2;
 
   // Rubber band: up to ±8% depending on the gap to the human leader.

@@ -108,7 +108,8 @@ export class Race {
 
   /** Advance the simulation by dt seconds using fixed sub-steps. */
   update(dt: number, inputs: (id: number) => KartInput) {
-    if (!this.running || this.done) return;
+    // keep simulating after the race is decided: karts do their victory lap
+    if (!this.running) return;
     // cap only very long pauses (tab in background); slow PCs still run in real time
     this.acc += Math.min(dt, 0.25);
     while (this.acc >= STEP) {
@@ -128,9 +129,10 @@ export class Race {
       let input: KartInput;
       if (r.finishTime !== null) {
         // cool-down lap on autopilot
-        r.brain ??= createBot(0.55);
+        // after the line: a victory lap on autopilot, still at a good pace
+        r.brain ??= createBot(0.8);
         input = botInput(r.brain, r.kart, this.track, 0, null, this.time);
-        r.kart.power = 0.55;
+        r.kart.power = 0.8;
       } else if (r.brain) {
         input = botInput(r.brain, r.kart, this.track, this.distance(r), leaderHuman, this.time);
       } else {
