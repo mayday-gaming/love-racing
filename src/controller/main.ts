@@ -13,6 +13,7 @@ import {
   normalizeCode,
   BOT_NAME,
   type Phase,
+  type GpInfo,
   type ToController,
   type ToScreen,
 } from "../shared/protocol";
@@ -267,7 +268,7 @@ function onMessage(msg: ToController) {
       $("#phase").textContent = `${msg.place}° · Giro ${msg.lap}/${msg.laps}`;
       break;
     case "result":
-      showResult(msg.place, msg.time, msg.vsBot);
+      showResult(msg.place, msg.time, msg.vsBot, msg.gp);
       break;
     case "item":
       setItem(msg.icon, msg.name, msg.rolling);
@@ -351,7 +352,7 @@ function setItem(icon: string | null, name: string | null, rolling: boolean) {
   if (icon && !rolling) vibrate(25);
 }
 
-function showResult(place: number, time: string, vsBot: boolean) {
+function showResult(place: number, time: string, vsBot: boolean, gp?: GpInfo) {
   const won = place === 1;
   $("#result-place").textContent = won ? "1° posto!" : `${place}° posto`;
   const who = vsBot ? BOT_NAME : "l'altro pilota";
@@ -360,6 +361,12 @@ function showResult(place: number, time: string, vsBot: boolean) {
     : time === "—"
       ? `Non hai finito in tempo. Ha vinto ${who}.`
       : `Tempo ${time}. Ha vinto ${who}.`;
+  if (gp) {
+    const score = `Gran Premio, gara ${gp.race} di ${gp.of}: tu ${gp.mine}, ${vsBot ? BOT_NAME : "l'altro"} ${gp.theirs}.`;
+    const cup = gp.mine > gp.theirs ? " La coppa è tua!" : ` La coppa va a ${who}.`;
+    $("#result-detail").textContent += ` ${score}${gp.done ? cup : ""}`;
+  }
+  $("#rematch").textContent = gp ? (gp.done ? "Nuovo Gran Premio" : "Prossima gara") : "Rivincita";
   $("#result").hidden = false;
   vibrate(won ? [80, 60, 80, 60, 200] : 120);
 }

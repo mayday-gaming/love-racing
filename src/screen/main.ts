@@ -7,7 +7,8 @@ import "./game.css";
 import QRCode from "qrcode";
 import { GameRoom, type PlayerState } from "./room";
 import { hostRoom, netMode, RoomTakenError, type Host } from "../shared/transport";
-import { randomCode, isValidCode, BOT_NAME } from "../shared/protocol";
+import { randomCode, isValidCode, BOT_NAME, GP_ID, GP_NAME } from "../shared/protocol";
+import { duelOf, loadRivalry, recordCup, recordRace, saveRivalry, titlesFor, type RaceNews } from "./rivalry";
 import { Game } from "../game/game";
 import { formatTime, type Result } from "../game/sim/race";
 import { NO_INPUT } from "../game/sim/kart";
@@ -99,6 +100,7 @@ function renderSlot(el: HTMLElement, pl: PlayerState | null, index: number) {
     el.dataset.state = "filled";
     el.innerHTML = `
       <h3 class="slot-name"></h3>
+      <p class="slot-rivalry"></p>
       <p class="slot-status"><span class="dot"></span><span class="status-text"></span></p>
       <div class="telemetry">
         ${WHEEL_SVG}
@@ -127,6 +129,37 @@ function renderSlot(el: HTMLElement, pl: PlayerState | null, index: number) {
   el.querySelector(".pedal.gas")!.classList.toggle("is-on", pl.gas);
   el.querySelector(".pedal.brake")!.classList.toggle("is-on", pl.brake);
   (el.querySelector(".ping") as HTMLElement).textContent = pl.conn && pl.rtt !== null ? `${pl.rtt} ms` : "";
+}
+
+/** Titles and the head-to-head score under a driver's name in the lobby. */
+function renderRivalry(el: HTMLElement, room: GameRoom, index: number, data: ReturnType<typeof loadRivalry>) {
+  const pl = room.players[index];
+  const box = el.querySelector<HTMLElement>(".slot-rivalry");
+  if (!pl || !box) return;
+  const other = room.players[1 - index];
+  const rival = other?.name && other.name.trim().toLowerCase() !== pl.name.trim().toLowerCase() ? other.name : undefined;
+  const titles = titlesFor(data, pl.name, rival);
+  const parts: string[] = [];
+  if (rival) {
+    const d = duelOf(data, pl.name, rival);
+    if (d.mine + d.theirs > 0) parts.push(`Contro ${rival}: ${d.mine} a ${d.theirs}`);
+  }
+  const key = JSON.stringify([titles, parts]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = "";
+  for (const t of titles) {
+    const chip = document.createElement("span");
+    chip.className = "title-chip";
+    chip.textContent = t;
+    box.append(chip);
+  }
+  for (const p of parts) {
+    const s = document.createElement("span");
+    s.className = "duel-line";
+    s.textContent = p;
+    box.append(s);
+  }
 }
 
 function hintFor(room: GameRoom): string {
@@ -250,11 +283,47 @@ function buildTrackCards(onPick: (id: string) => void) {
     b.addEventListener("click", () => onPick(def.id));
     box.append(b);
   }
+  const gp = document.createElement("button");
+  gp.type = "button";
+  gp.className = "track-card track-card-gp";
+  gp.dataset.track = GP_ID;
+  gp.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="map-cup" d="M11 6h18v7a9 9 0 0 1-18 0zM11 9H5a6 6 0 0 0 6 7M29 9h6a6 6 0 0 1-6 7M20 22v7M13 34h14l-2-5H15z"/></svg>
+    <span><span class="track-name">${GP_NAME}</span><span class="track-blurb">I tre circuiti di fila: vince la coppa chi porta a casa più gare.</span></span>`;
+  gp.addEventListener("click", () => onPick(GP_ID));
+  box.append(gp);
 }
 
-function showResults(results: Result[]) {
+interface ResultsExtra {
+  /** Gran Premio: race n of total and race wins per slot */
+  gp: { race: number; of: number; wins: number[]; done: boolean } | null;
+  /** head-to-head between the two humans, after this race */
+  duel: { a: string; b: string; aWins: number; bWins: number } | null;
+  news: RaceNews;
+}
+
+function showResults(results: Result[], extra: ResultsExtra) {
   const winner = results[0];
-  $("#results-title").textContent = winner.bot ? `Vince ${winner.name}, il bot!` : `Vince ${winner.name}!`;
+  const gp = extra.gp;
+  const gpBox = $("#results-gp");
+  gpBox.hidden = !gp;
+  if (gp) {
+    const byId = [...results].sort((a, b) => a.id - b.id);
+    const tally = byId.map((r) => `${r.name} ${"♥".repeat(gp.wins[r.id]) || "–"}`).join("   ");
+    gpBox.textContent = `${GP_NAME} · gara ${gp.race} di ${gp.of}   ${tally}`;
+  }
+  if (gp?.done) {
+    const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
+    $("#results-title").textContent = champ.bot ? `La coppa va a ${champ.name}!` : `Coppa a ${champ.name}!`;
+  } else {
+    $("#results-title").textContent = winner.bot ? `Vince ${winner.name}, il bot!` : `Vince ${winner.name}!`;
+  }
+  const notes: string[] = [];
+  for (const n of extra.news.records) notes.push(`Nuovo record del circuito per ${n}!`);
+  for (const n of extra.news.personal) if (!extra.news.records.includes(n)) notes.push(`${n} migliora il suo giro.`);
+  if (extra.duel) notes.push(`La sfida: ${extra.duel.a} ${extra.duel.aWins} – ${extra.duel.bWins} ${extra.duel.b}`);
+  $("#results-news").hidden = notes.length === 0;
+  $("#results-news").textContent = notes.join("  ·  ");
+  $("#rematch").textContent = gp ? (gp.done ? "Nuovo Gran Premio" : "Prossima gara") : "Rivincita";
   $("#results-list").innerHTML = "";
   for (const r of results) {
     const li = document.createElement("li");
@@ -288,6 +357,7 @@ async function main() {
   await showJoinInfo(host.code);
 
   const room = new GameRoom(host);
+  const rivalry = loadRivalry();
   buildTrackCards((id) => room.pickTrack(id));
   const slots = [...document.querySelectorAll<HTMLElement>(".slot")];
   let game: Game | null = null;
@@ -320,8 +390,23 @@ async function main() {
           if (pl?.conn) room.send(pl, { t: "hit" });
         },
         onFinish: (results) => {
+          const trackId = room.trackId;
           room.finishRace(results.map((r) => ({ ...r, time: formatTime(r.time) })));
-          showResults(results);
+          const news = recordRace(rivalry, { trackId, results });
+          const gp = room.gp ? { race: room.gp.race + 1, of: TRACKS.length, wins: [...room.gp.wins], done: room.gpDone } : null;
+          if (gp?.done) {
+            const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
+            if (!champ.bot) recordCup(rivalry, champ.name);
+          }
+          saveRivalry(rivalry);
+          const humans = results.filter((r) => !r.bot);
+          let duel: ResultsExtra["duel"] = null;
+          if (humans.length === 2) {
+            const [a, b] = [...humans].sort((x, y) => x.id - y.id);
+            const d = duelOf(rivalry, a.name, b.name);
+            duel = { a: a.name, b: b.name, aWins: d.mine, bWins: d.theirs };
+          }
+          showResults(results, { gp, duel, news });
         },
       });
   };
@@ -373,9 +458,12 @@ async function main() {
   let queued = false;
   const render = () => {
     queued = false;
-    slots.forEach((el, i) => renderSlot(el, room.players[i], i));
+    slots.forEach((el, i) => {
+      renderSlot(el, room.players[i], i);
+      renderRivalry(el, room, i, rivalry);
+    });
     document.querySelectorAll<HTMLElement>(".track-card").forEach((c) =>
-      c.setAttribute("aria-pressed", String(c.dataset.track === room.trackId)),
+      c.setAttribute("aria-pressed", String(c.dataset.track === room.selection)),
     );
     $("#hint").textContent = hintFor(room);
     renderLights(room, render, (lit) => game?.setLights(lit));

@@ -92,6 +92,19 @@
   font-size: 0.9rem;
 }
 
+.results-gp {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: pre;
+}
+
+.results-news {
+  margin: -0.8rem 0 1.6rem;
+  color: var(--sun);
+  font-weight: 600;
+}
+
 .results-actions {
   display: flex;
   gap: 1rem;

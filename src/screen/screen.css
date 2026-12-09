@@ -437,8 +437,8 @@ body:has(.game:not([hidden])) .sound {
 
 .track-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.4vw;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.2vw;
 }
 
 .track-card {
@@ -498,4 +498,46 @@ body:has(.game:not([hidden])) .sound {
 
 .qr {
   width: min(26vh, 22vw);
+}
+
+.track-card .map-cup {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.track-card[aria-pressed="true"] .map-cup {
+  stroke: var(--sun);
+}
+
+/* rivalry under the driver's name */
+
+.slot-rivalry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.5rem 0 0;
+  min-height: 0;
+}
+
+.slot-rivalry:empty {
+  display: none;
+}
+
+.title-chip {
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: var(--sun);
+  color: var(--asphalt);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.duel-line {
+  color: var(--line);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
 }

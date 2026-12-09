@@ -35,10 +35,23 @@ export type ToController =
   | { t: "lobby"; humans: number; track: string; trackName: string }
   /** live race info for the phone's top bar */
   | { t: "hud"; place: number; lap: number; laps: number }
-  | { t: "result"; place: number; of: number; time: string; vsBot: boolean }
+  | { t: "result"; place: number; of: number; time: string; vsBot: boolean; gp?: GpInfo }
   /** item slot for the "Usa" button */
   | { t: "item"; icon: string | null; name: string | null; rolling: boolean }
   | { t: "hit" };
+
+/** Gran Premio progress for one phone: race n of `of`, race wins so far. */
+export interface GpInfo {
+  race: number;
+  of: number;
+  mine: number;
+  theirs: number;
+  done: boolean;
+}
+
+/** In the track picker, this id means "all the tracks, one after another". */
+export const GP_ID = "gp";
+export const GP_NAME = "Gran Premio";
 
 export const PLAYER_COLORS = ["#FF4F7B", "#2FD3C5"] as const;
 

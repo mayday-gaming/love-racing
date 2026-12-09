@@ -12,6 +12,9 @@ import {
   cleanName,
   randomToken,
   INTRO_SECONDS,
+  GP_ID,
+  GP_NAME,
+  type GpInfo,
   type Phase,
   type ToController,
   type ToScreen,
@@ -78,22 +81,30 @@ export class GameRoom {
 
   /** the track for the next race */
   trackId = TRACKS[0].id;
+  /** what was picked in the lobby: a track id, or GP_ID for the Gran Premio */
+  selection = TRACKS[0].id;
+  /** the Gran Premio under way: which race (0-based) and race wins per slot */
+  gp: { race: number; wins: number[] } | null = null;
 
-  /** Pick a track (only in the lobby). "next" cycles through them. */
+  /** Pick a track or the Gran Premio (only in the lobby). "next" cycles through them. */
   pickTrack(id: string) {
     if (this.phase !== "lobby") return;
-    if (id === "next") {
-      const i = TRACKS.findIndex((t) => t.id === this.trackId);
-      this.trackId = TRACKS[(i + 1) % TRACKS.length].id;
-    } else {
-      this.trackId = trackById(id).id;
-    }
+    const choices = [...TRACKS.map((t) => t.id), GP_ID];
+    if (id === "next") id = choices[(choices.indexOf(this.selection) + 1) % choices.length];
+    this.selection = id === GP_ID ? GP_ID : trackById(id).id;
+    this.trackId = this.selection === GP_ID ? TRACKS[0].id : this.selection;
     this.announceLobby();
     this.changed();
   }
 
+  /** Last race of the Gran Premio already run? */
+  get gpDone(): boolean {
+    return !!this.gp && this.gp.race === TRACKS.length - 1 && this.phase === "results";
+  }
+
   private announceLobby() {
-    this.broadcast({ t: "lobby", humans: this.humans.length, track: this.trackId, trackName: trackById(this.trackId).name });
+    const trackName = this.selection === GP_ID ? GP_NAME : trackById(this.trackId).name;
+    this.broadcast({ t: "lobby", humans: this.humans.length, track: this.selection, trackName });
   }
 
   /** Who races: connected phones, and Cupido the bot in any empty seat. */
@@ -164,7 +175,7 @@ export class GameRoom {
           player.look = sanitizeLook(msg.look, player.p);
           break;
         case "rematch":
-          if (this.phase === "results") this.startCountdown();
+          this.rematch();
           break;
       }
       this.changed();
@@ -260,7 +271,11 @@ export class GameRoom {
   }
 
   private maybeStart() {
-    if (this.phase === "lobby" && this.allReady) this.startCountdown();
+    if (this.phase === "lobby" && this.allReady) {
+      this.gp = this.selection === GP_ID ? { race: 0, wins: [0, 0] } : null;
+      if (this.gp) this.trackId = TRACKS[0].id;
+      this.startCountdown();
+    }
   }
 
   /** Start a race: the presentation first, then the lights. */
@@ -301,22 +316,43 @@ export class GameRoom {
   finishRace(results: { id: number; place: number; time: string; bot: boolean }[]) {
     if (this.phase !== "race") return;
     const vsBot = results.some((r) => r.bot);
+    const winner = results.find((r) => r.place === 1);
+    if (this.gp && winner) this.gp.wins[winner.id]++;
     for (const r of results) {
       const pl = this.players[r.id];
-      if (pl?.conn && !r.bot) this.send(pl, { t: "result", place: r.place, of: results.length, time: r.time, vsBot });
+      if (!pl?.conn || r.bot) continue;
+      const gp: GpInfo | undefined = this.gp
+        ? {
+            race: this.gp.race + 1,
+            of: TRACKS.length,
+            mine: this.gp.wins[r.id],
+            theirs: this.gp.wins[1 - r.id],
+            done: this.gp.race === TRACKS.length - 1,
+          }
+        : undefined;
+      this.send(pl, { t: "result", place: r.place, of: results.length, time: r.time, vsBot, gp });
     }
     this.setPhase("results");
     this.changed();
   }
 
+  /** Rivincita: same track again; in a Gran Premio, the next track (or a new Gran Premio). */
   rematch() {
-    if (this.phase === "results") this.startCountdown();
+    if (this.phase !== "results") return;
+    if (this.gp) {
+      if (this.gp.race < TRACKS.length - 1) this.gp.race++;
+      else this.gp = { race: 0, wins: [0, 0] };
+      this.trackId = TRACKS[this.gp.race].id;
+    }
+    this.startCountdown();
   }
 
   backToLobby() {
     window.clearInterval(this.timer);
     window.clearTimeout(this.introTimer);
     this.countdown = 0;
+    this.gp = null;
+    this.trackId = this.selection === GP_ID ? TRACKS[0].id : this.selection;
     for (const pl of this.players) {
       if (pl) {
         pl.ready = false;
