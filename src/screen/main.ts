@@ -130,7 +130,7 @@ function renderSlot(el: HTMLElement, pl: PlayerState | null, index: number) {
 function hintFor(room: GameRoom): string {
   const present = room.humans;
   if (room.phase === "race" || room.phase === "results") return "";
-  if (room.phase === "countdown") return "Si parte…";
+  if (room.phase === "countdown" || room.phase === "intro") return "Si parte…";
   if (present.length === 0) return "Inquadrate il QR, ognuno col suo telefono. Se giochi da solo, corri contro il bot.";
   if (present.length === 1) {
     return present[0].ready
@@ -146,7 +146,7 @@ let lastPhase = "lobby";
 let goUntil = 0;
 let lastBeep = -1;
 
-function renderLights(room: GameRoom, rerender: () => void) {
+function renderLights(room: GameRoom, rerender: () => void, onLit: (lit: number) => void) {
   const lights = $("#lights");
   if (room.phase === "race" && lastPhase === "countdown") {
     goUntil = performance.now() + 900;
@@ -155,13 +155,16 @@ function renderLights(room: GameRoom, rerender: () => void) {
   if (room.phase === "countdown" && room.countdown !== lastBeep) {
     lastBeep = room.countdown;
     audio.beep(room.countdown);
+    onLit(3 - room.countdown + 1);
   } else if (room.phase !== "countdown") {
     lastBeep = -1;
   }
   lastPhase = room.phase;
   const go = room.phase === "race" && performance.now() < goUntil;
   lights.classList.toggle("is-go", go);
-  lights.hidden = !(room.phase === "countdown" || go);
+  // the real lights now hang from the arch in 3D; the flat overlay stays hidden
+  lights.hidden = true;
+  void go;
   if (room.phase !== "countdown") return;
   const lit = 3 - room.countdown + 1; // 3 → one light, 2 → two, 1 → three
   lights.querySelectorAll(".light").forEach((l, i) => l.classList.toggle("is-red", i < lit));
@@ -270,15 +273,7 @@ async function main() {
     game = null;
   };
 
-  room.onPhase(async (phase) => {
-    if (phase === "countdown") {
-      // new race: build the world with karts on the grid, frozen until "Via!"
-      stopGame();
-      $("#results").hidden = true;
-      $("#game").hidden = false;
-      // normally the models are long loaded by now; wait briefly if not
-      if (!kartsLoaded()) await Promise.race([loadKarts(), new Promise((r) => setTimeout(r, 2500))]);
-      if (room.phase !== "countdown" && room.phase !== "race") return;
+  const createGame = () => {
       game = new Game({
         container: $("#game"),
         participants: room.participants(),
@@ -302,6 +297,25 @@ async function main() {
           showResults(results);
         },
       });
+  };
+
+  room.onPhase(async (phase) => {
+    if (phase === "intro") {
+      // new race: build the world with karts on the grid, then present it
+      stopGame();
+      $("#results").hidden = true;
+      $("#game").hidden = false;
+      audio.stopMusic();
+      // normally the models are long loaded by now; wait briefly if not
+      if (!kartsLoaded()) await Promise.race([loadKarts(), new Promise((r) => setTimeout(r, 2500))]);
+      if (room.phase !== "intro") return;
+      createGame();
+      game?.playIntro();
+      audio.fanfare();
+    } else if (phase === "countdown") {
+      // intro over (or skipped): race cameras on, lights start
+      if (!game) createGame();
+      game?.endIntro();
     } else if (phase === "race") {
       if (!game) await loadKarts(); // still building the race: start once it exists
       game?.go();
@@ -334,7 +348,7 @@ async function main() {
     queued = false;
     slots.forEach((el, i) => renderSlot(el, room.players[i], i));
     $("#hint").textContent = hintFor(room);
-    renderLights(room, render);
+    renderLights(room, render, (lit) => game?.setLights(lit));
   };
   room.onChange(() => {
     if (!queued) {
@@ -350,6 +364,12 @@ async function main() {
   }
 
   setupSound(() => room.phase);
+
+  // skip the presentation from the PC too (click or space/enter)
+  $("#game").addEventListener("click", () => room.skipIntro());
+  document.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") room.skipIntro();
+  });
 
   $("#back").addEventListener("click", () => room.backToLobby());
   $("#rematch").addEventListener("click", () => room.rematch());

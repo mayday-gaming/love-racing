@@ -271,36 +271,56 @@ body.screen {
   font-size: 1.05rem;
 }
 
-/* ---------- start lights (the one big moment) ---------- */
+/* ---------- start lights (compact, above the 3D ones on the arch) ---------- */
 
 .lights {
   position: fixed;
-  inset: 0;
+  top: 9vh;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4vw;
-  background: rgba(20, 17, 34, 0.55);
+  gap: 1.6vw;
+  padding: 1.2vw 2vw;
+  border-radius: 999px;
+  background: rgba(20, 17, 34, 0.85);
   z-index: 20;
+  box-shadow: 0 1vw 3vw rgba(0, 0, 0, 0.35);
 }
 
 .light {
-  width: 13vw;
-  height: 13vw;
+  width: 6vw;
+  height: 6vw;
   border-radius: 50%;
   background: #3a3450;
-  box-shadow: inset 0 -0.6vw 0 rgba(0, 0, 0, 0.35);
-  transition: background 0.12s, box-shadow 0.12s;
+  box-shadow: inset 0 -0.4vw 0 rgba(0, 0, 0, 0.35);
+  transition: background 0.08s, box-shadow 0.08s;
 }
 
 .light.is-red {
   background: #ff3b4f;
-  box-shadow: 0 0 6vw rgba(255, 59, 79, 0.55);
+  box-shadow: 0 0 3vw rgba(255, 59, 79, 0.7);
+  animation: light-on 0.25s ease-out;
 }
 
 .lights.is-go .light {
   background: #43e07d;
-  box-shadow: 0 0 6vw rgba(67, 224, 125, 0.6);
+  box-shadow: 0 0 3vw rgba(67, 224, 125, 0.8);
+}
+
+.lights.is-go {
+  animation: go-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+@keyframes light-on {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes go-pop {
+  40% {
+    transform: translateX(-50%) scale(1.25);
+  }
 }
 
 /* ---------- fatal error ---------- */

@@ -306,6 +306,7 @@ function setPhase(phase: Phase, n?: number) {
   const big = $("#big");
   $("#ready").hidden = phase !== "lobby";
   $("#edit-look").hidden = phase !== "lobby";
+  $("#skip").hidden = phase !== "intro";
   if (phase !== "lobby") closeLookSheet(false);
   window.clearTimeout(goTimer);
   big.classList.remove("is-go");
@@ -319,8 +320,11 @@ function setPhase(phase: Phase, n?: number) {
   } else if (phase === "results") {
     $("#phase").textContent = "Arrivati";
     big.hidden = true;
+  } else if (phase === "intro") {
+    $("#phase").textContent = "Presentazione dei piloti";
+    big.hidden = true;
   } else if (phase === "countdown") {
-    $("#phase").textContent = "Si parte";
+    $("#phase").textContent = "Gas all'ultimo = partenza a razzo!";
     big.hidden = false;
     big.textContent = String(n ?? "");
     vibrate(40);
@@ -545,6 +549,7 @@ document.addEventListener(
 
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));
+$("#skip").addEventListener("click", () => send({ t: "skip" }));
 $("#use").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (($("#use") as HTMLButtonElement).disabled) return;
