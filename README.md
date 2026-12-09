@@ -56,15 +56,25 @@ Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC
 4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
 5. ✅ Three tracks (Scanno, Loch Ness, Skye), drift with mini-turbo, jump ramps and tricks, Gran Premio and the saved rivalry
 6. ✅ Double Dash: two phones on one kart against Cupido
-7. Next: tilt steering by default
+7. ✅ Menu with the phone as a remote, pause, time trial with ghosts, balloon battle, finish replay, tilt steering by default, Tobermory, Lesina and Rovaniemi
 
 ## The tracks
 
-Pick a track from the lobby (on the screen, or with the "Pista" button on the phone).
+Pick a track from the menu on the screen, using the phone as a remote, the keyboard or the mouse.
 
 - **Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
 - **Loch Ness**: the shore road along the dark loch, Urquhart Castle on its promontory, the hills, then Inverness with its castle, cathedral and two bridges over the River Ness. Nessie crosses the road now and then.
-- **Skye e Tobermory**: Tobermory's harbour front with its painted houses, the ferry and the lighthouse, then Skye's moors with dry-stone walls, the Old Man of Storr, the Quiraing and the Fairy Pools — in the drizzle, with sheep and Highland cows on the road.
+- **Tobermory**: the harbour front of the Isle of Mull with its painted houses, the ferry and the lighthouse, then up the hill past the upper town and the distillery, in the drizzle.
+- **Isola di Skye**: moors with dry-stone walls and a loch in the glen, the Old Man of Storr, the Quiraing and the Fairy Pools, with sheep and Highland cows on the road.
+- **Lago di Lesina**: the Gargano lagoon with the white houses and bell tower of Lesina, eel fences of reeds, fishing boats, the pine dune of Bosco Isola, trabucchi on the Adriatic, olive groves and egrets crossing.
+- **Rovaniemi**: Christmas in Lapland — Santa Claus Village with its log cabins and fairy lights, the big tree, the Arctic Circle line across the road, reindeer, snowmen, the frozen Kemijoki with the Lumberjack's Candle bridge, falling snow and the northern lights.
+- **Highland Games** is the arena for the balloon battle.
+
+The Gran Premio has two cups: **Coppa Cuore** (Scanno, Lesina, Rovaniemi) and **Coppa Highlands** (Loch Ness, Tobermory, Skye).
+
+## Modes
+
+Gara singola, Gran Premio, Double Dash, Prova a tempo (no items or bots, against the ghost of the best lap saved on the PC) and Battaglia (three balloons each; a hit pops one). Options: 100/150/200cc, laps, items on or off. Pause from the phone or with Esc. When a race ends, the finish plays again in slow motion.
 
 ## Double Dash
 
