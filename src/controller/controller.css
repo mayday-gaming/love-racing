@@ -629,3 +629,117 @@ body.controller[data-p="1"] {
 .is-navigator .pedal-btn.drift small {
   display: none;
 }
+
+/* ---------- lobby: the phone as a remote for the menu on the PC ---------- */
+
+.is-remote .controls {
+  display: none;
+}
+
+.remote {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 0.6rem 2rem;
+  align-items: center;
+  min-height: 0;
+}
+
+.remote[hidden] {
+  display: none;
+}
+
+.remote-label {
+  grid-column: 1 / -1;
+  margin: 0;
+  font: 400 1.1rem/1 var(--display);
+  color: var(--sun);
+}
+
+.dpad {
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  width: min(58vh, 46vw);
+  aspect-ratio: 1;
+  gap: 0.35rem;
+}
+
+.dpad-btn {
+  border: 0;
+  border-radius: 16px;
+  background: var(--asphalt-2);
+  color: var(--line);
+  font-size: 1.4rem;
+  touch-action: manipulation;
+}
+
+.dpad-btn:active,
+.remote-ok:active,
+.remote-back:active {
+  filter: brightness(1.4);
+  transform: scale(0.96);
+}
+
+.dpad .up { grid-area: 1 / 2; }
+.dpad .left { grid-area: 2 / 1; }
+.dpad .right { grid-area: 2 / 3; }
+.dpad .down { grid-area: 3 / 2; }
+
+.remote-actions {
+  display: grid;
+  grid-template-rows: 1.6fr 1fr;
+  gap: 0.8rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.remote-ok {
+  border: 0;
+  border-radius: 24px;
+  background: var(--c, var(--sun));
+  color: var(--asphalt);
+  font: 400 2rem/1 var(--display);
+  touch-action: manipulation;
+}
+
+.remote-ok.is-ready {
+  background: var(--sun);
+}
+
+.remote-back {
+  border: 0;
+  border-radius: 20px;
+  background: var(--asphalt-2);
+  color: var(--muted);
+  font: 600 1.05rem/1 var(--body);
+  touch-action: manipulation;
+}
+
+/* ---------- pause ---------- */
+
+.pause-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  background: rgba(29, 26, 46, 0.94);
+}
+
+.pause-sheet[hidden] {
+  display: none;
+}
+
+.pause-title {
+  margin: 0 0 0.6rem;
+  font: 400 2.4rem/1 var(--display);
+  color: var(--sun);
+}
+
+.pause-sheet .btn {
+  min-width: 16rem;
+}

@@ -1,6 +1,6 @@
 body.screen {
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto;
   min-height: 100vh;
   overflow: hidden;
   font-size: clamp(16px, 1.15vw, 24px);
@@ -34,13 +34,7 @@ body.screen {
 
 /* ---------- layout ---------- */
 
-.lobby {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
-  gap: 5vw;
-  align-items: center;
-  padding: 2vh 4vw;
-}
+
 
 /* ---------- join column ---------- */
 
@@ -265,10 +259,26 @@ body.screen {
 
 /* ---------- footer hint ---------- */
 
-.hint {
-  padding: 0 4vw 3vh;
+.menu-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 0 4vw 2.6vh;
   color: var(--muted);
+}
+
+.hint {
+  margin: 0;
+  color: var(--line);
   font-size: 1.05rem;
+}
+
+.keys {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: right;
 }
 
 /* ---------- start lights (compact, above the 3D ones on the arch) ---------- */
@@ -429,135 +439,6 @@ body:has(.game:not([hidden])) .sound {
   }
 }
 
-/* ---------- track picker ---------- */
-
-.tracks {
-  display: grid;
-  gap: 0.9rem;
-  padding: 0 4vw 1.2vh;
-}
-
-.mode-toggle {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0.5rem 1.1rem 0.5rem 0.6rem;
-  border: 0;
-  border-radius: 999px;
-  background: var(--asphalt-2);
-  color: var(--line);
-  font: 600 1rem/1 var(--body);
-  cursor: pointer;
-}
-
-.mode-switch {
-  position: relative;
-  width: 2.8rem;
-  height: 1.5rem;
-  border-radius: 999px;
-  background: var(--asphalt-3);
-  transition: background 150ms;
-}
-
-.mode-switch::after {
-  content: "";
-  position: absolute;
-  top: 0.2rem;
-  left: 0.2rem;
-  width: 1.1rem;
-  height: 1.1rem;
-  border-radius: 50%;
-  background: var(--line);
-  transition: transform 150ms;
-}
-
-.mode-toggle[aria-pressed="true"] .mode-switch {
-  background: var(--sun);
-}
-
-.mode-toggle[aria-pressed="true"] .mode-switch::after {
-  transform: translateX(1.3rem);
-  background: var(--asphalt);
-}
-
-.track-cards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.2vw;
-}
-
-.track-card {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.8rem 1.1rem;
-  border: 0;
-  border-radius: 16px;
-  background: var(--asphalt-2);
-  color: var(--line);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  box-shadow: inset 0 0 0 2px transparent;
-  transition: box-shadow 0.15s, transform 0.15s;
-}
-
-.track-card:hover {
-  transform: translateY(-2px);
-}
-
-.track-card[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 3px var(--sun);
-  background: var(--asphalt-3);
-}
-
-.track-card svg {
-  width: 4.6rem;
-  height: 3.6rem;
-}
-
-.track-card .map-road {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 14;
-  stroke-linejoin: round;
-}
-
-.track-card[aria-pressed="true"] .map-road {
-  stroke: var(--sun);
-}
-
-.track-name {
-  display: block;
-  font: 400 1.15rem/1.1 var(--display);
-}
-
-.track-blurb {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  line-height: 1.3;
-}
-
-.qr {
-  width: min(26vh, 22vw);
-}
-
-.track-card .map-cup {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 2.4;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.track-card[aria-pressed="true"] .map-cup {
-  stroke: var(--sun);
-}
-
 /* rivalry under the driver's name */
 
 .slot-rivalry {
@@ -586,4 +467,499 @@ body:has(.game:not([hidden])) .sound {
   color: var(--line);
   font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the menu over the 3D backdrop ---------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.backdrop-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* a dark wash on the left so the menu reads over any scenery */
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(29, 26, 46, 0.92) 0%, rgba(29, 26, 46, 0.7) 45%, rgba(29, 26, 46, 0.15) 100%);
+  pointer-events: none;
+}
+
+body[data-page="grid"] .backdrop::after {
+  background: linear-gradient(0deg, rgba(29, 26, 46, 0.95) 0%, rgba(29, 26, 46, 0.55) 55%, rgba(29, 26, 46, 0.1) 100%);
+}
+
+body:has(.game:not([hidden])) .backdrop,
+body:has(.game:not([hidden])) .menu,
+body:has(.game:not([hidden])) .menu-foot,
+body:has(.game:not([hidden])) .brand {
+  display: none;
+}
+
+.brand {
+  position: relative;
+  z-index: 2;
+}
+
+.menu {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  gap: 1.5vh 3vw;
+  padding: 1vh 4vw 2vh;
+  min-height: 0;
+}
+
+.page {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  min-height: 0;
+}
+
+.page[hidden] {
+  display: none;
+}
+
+.page-h {
+  margin: 0 0 0.4rem;
+  font: 400 clamp(28px, 2.6vw, 52px) / 1 var(--display);
+  color: var(--sun);
+}
+
+.summary {
+  margin: 0 0 2.2vh;
+  color: var(--line);
+  font-weight: 600;
+}
+
+/* join panel: big on the title page, a small corner badge elsewhere */
+
+.join {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.menu:not([data-page="title"]) .join {
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 16px;
+  background: rgba(29, 26, 46, 0.8);
+}
+
+.menu:not([data-page="title"]) .join-title,
+.menu:not([data-page="title"]) .join-alt {
+  display: none;
+}
+
+.menu:not([data-page="title"]) .qr {
+  width: 11vh;
+  padding: 0.4rem;
+  border-radius: 10px;
+  grid-row: 1 / span 2;
+}
+
+.menu:not([data-page="title"]) .code {
+  font-size: clamp(24px, 2.2vw, 40px);
+}
+
+.menu[data-page="title"] .join {
+  grid-row: 1 / -1;
+  align-self: center;
+  padding: 2rem 2.2rem;
+  border-radius: 24px;
+  background: rgba(29, 26, 46, 0.82);
+  justify-items: start;
+  text-align: left;
+}
+
+.joined {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.joined:empty {
+  display: none;
+}
+
+.joined li {
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--c);
+  color: var(--asphalt);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+/* title */
+
+body[data-page="title"] .brand h1 {
+  font-size: clamp(56px, 7.5vw, 150px);
+}
+
+body[data-page="title"] .brand {
+  padding-top: 8vh;
+}
+
+.page-title {
+  align-self: center;
+}
+
+.title-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.title-menu li {
+  position: relative;
+  justify-self: start;
+  padding: 0.2em 0.6em 0.2em 1.4em;
+  font: 400 clamp(32px, 3.4vw, 64px) / 1.1 var(--display);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.title-menu li[aria-selected="true"] {
+  color: var(--line);
+}
+
+/* the heart cursor marks the choice, on every page */
+.title-menu li[aria-selected="true"]::before,
+.option-rows li[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.8em;
+  height: 0.72em;
+  translate: 0 -50%;
+  background: var(--p1);
+  clip-path: path("M10 18 1.5 9.5A4.8 4.8 0 0 1 10 3a4.8 4.8 0 0 1 8.5 6.5Z");
+  animation: beat 0.9s ease-in-out infinite;
+}
+
+@keyframes beat {
+  50% {
+    scale: 1.15;
+  }
+}
+
+/* cards: modes and tracks */
+
+.cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1vw;
+}
+
+.cards-mode {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 3vh;
+}
+
+.cards-track {
+  width: min(44vw, 720px);
+  margin-top: 2vh;
+}
+
+.card {
+  position: relative;
+  padding: 1.2rem 1.2rem 1.3rem;
+  border-radius: 20px;
+  background: rgba(40, 35, 64, 0.9);
+  cursor: pointer;
+  transition: translate 120ms, background 120ms;
+}
+
+.card[aria-selected="true"] {
+  background: var(--asphalt-3);
+  box-shadow: inset 0 0 0 4px var(--sun);
+  translate: 0 -0.5rem;
+}
+
+.card[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.card-name {
+  display: block;
+  font: 400 1.35rem/1.05 var(--display);
+  color: var(--line);
+}
+
+.card-blurb {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.card-note {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--sun);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.card-note:empty {
+  display: none;
+}
+
+.card-icon {
+  width: 3.4rem;
+  height: 3.4rem;
+  margin-bottom: 1.2rem;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.card[aria-selected="true"] .card-icon {
+  stroke: var(--sun);
+}
+
+.card-track {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.card-track[aria-selected="true"] {
+  translate: 0.8rem 0;
+}
+
+.card-map {
+  width: 6rem;
+  height: 4.6rem;
+}
+
+.card-map path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 14;
+  stroke-linejoin: round;
+}
+
+.card[aria-selected="true"] .card-map path {
+  stroke: var(--sun);
+}
+
+/* options */
+
+.option-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.8rem;
+  width: min(46vw, 720px);
+}
+
+.option-rows li {
+  position: relative;
+  padding-left: 2.2rem;
+  cursor: pointer;
+}
+
+.option-row {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(11em, auto) auto;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+}
+
+.option-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+li[aria-selected="true"] .option-label {
+  color: var(--line);
+}
+
+.option-value {
+  padding: 0.5rem 1rem;
+  border-radius: 12px;
+  background: rgba(40, 35, 64, 0.9);
+  text-align: center;
+  font-weight: 700;
+}
+
+li[aria-selected="true"] .option-value {
+  box-shadow: inset 0 0 0 3px var(--sun);
+}
+
+.option-arrow {
+  border: 0;
+  background: none;
+  color: var(--line);
+  font: 400 2rem/1 var(--display);
+  cursor: pointer;
+}
+
+.option-go {
+  margin-top: 1.2rem;
+  font: 400 clamp(26px, 2.4vw, 46px) / 1 var(--display);
+  color: var(--muted);
+}
+
+.option-go[aria-selected="true"] {
+  color: var(--sun);
+}
+
+/* grid page: drivers at the bottom, karts on the line behind */
+
+.page[data-page="grid"]:not([hidden]) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+}
+
+.page[data-page="grid"] .grid {
+  align-self: end;
+  min-height: 0;
+  height: auto;
+}
+
+/* records */
+
+.records {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 3vw;
+  margin-top: 3vh;
+  max-width: 64vw;
+}
+
+.records-empty {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 1.2rem;
+}
+
+.records-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.records-table th,
+.records-table td {
+  padding: 0.7rem 1rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.records-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.records-table tbody th {
+  font: 400 1.4rem/1.1 var(--display);
+}
+
+.records-table tbody tr {
+  background: rgba(40, 35, 64, 0.85);
+}
+
+.records-table tbody tr + tr {
+  border-top: 6px solid transparent;
+}
+
+.records-titles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+  font: 600 0.75rem/1 var(--body);
+}
+
+.records-side h3 {
+  margin: 0 0 0.6rem;
+  font: 400 1.2rem/1 var(--display);
+  color: var(--sun);
+}
+
+.records-duels,
+.records-laps {
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.records-duels b {
+  color: var(--sun);
+}
+
+.records-laps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* pause */
+
+.pause {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(29, 26, 46, 0.6);
+}
+
+.pause[hidden] {
+  display: none;
+}
+
+.pause-card {
+  padding: 2.4rem 3rem;
+  border-radius: 24px;
+  background: var(--asphalt);
+  text-align: center;
+}
+
+.pause-h {
+  margin: 0 0 1.6rem;
+  font: 400 clamp(40px, 4vw, 80px) / 1 var(--display);
+  color: var(--sun);
+}
+
+.pause-actions {
+  display: flex;
+  gap: 1rem;
 }

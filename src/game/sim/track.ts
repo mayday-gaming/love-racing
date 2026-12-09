@@ -22,7 +22,7 @@ export interface Projection {
   lateral: number;
 }
 
-export type Theme = "scanno" | "lochness" | "skye";
+export type Theme = "scanno" | "lochness" | "skye" | "arena";
 export type CrosserKind = "swan" | "bike" | "nessie" | "sheep" | "cow";
 
 /** Something that crosses the road now and then (a hazard). */

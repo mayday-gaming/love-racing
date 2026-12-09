@@ -7,7 +7,7 @@
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Love Racing</title>
   </head>
-  <body class="screen">
+  <body class="screen" data-page="title">
     <header class="brand">
       <h1 aria-label="Love Racing">
         <span aria-hidden="true">L</span><svg class="brand-heart" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 35 3 18A9.5 9.5 0 0 1 20 6a9.5 9.5 0 0 1 17 12Z" /></svg><span aria-hidden="true">ve Racing</span>
@@ -26,29 +26,59 @@
       <span class="sound-hint">Clicca per attivare l'audio</span>
     </div>
 
-    <main class="lobby">
+    <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+
+    <main id="menu" class="menu" data-page="title">
       <section class="join" aria-labelledby="join-title">
         <h2 id="join-title" class="join-title">Inquadra il QR con il telefono</h2>
         <div id="qr" class="qr" role="img" aria-label="Codice QR per entrare nella stanza"></div>
         <p class="join-alt">oppure apri <a id="link" class="link" target="_blank" rel="noopener"></a> e inserisci il codice</p>
         <div id="code" class="code" aria-live="polite"></div>
+        <ul id="joined" class="joined" aria-label="Piloti collegati"></ul>
       </section>
 
-      <section class="grid" aria-label="Griglia di partenza">
-        <div class="slot" data-p="0"></div>
-        <div class="slot" data-p="1"></div>
+      <section class="page page-title" data-page="title" aria-label="Menù principale">
+        <ul class="title-menu" role="listbox" aria-label="Menù principale">
+          <li role="option" data-cursor="0">Gioca</li>
+          <li role="option" data-cursor="1">Albo d'oro</li>
+        </ul>
+      </section>
+
+      <section class="page" data-page="mode" aria-labelledby="mode-h">
+        <h2 id="mode-h" class="page-h">Modalità</h2>
+        <ul id="mode-cards" class="cards cards-mode" role="listbox" aria-labelledby="mode-h"></ul>
+      </section>
+
+      <section class="page" data-page="track" aria-labelledby="track-h">
+        <h2 id="track-h" class="page-h">Circuito</h2>
+        <ul id="track-cards" class="cards cards-track" role="listbox" aria-labelledby="track-h"></ul>
+      </section>
+
+      <section class="page" data-page="options" aria-labelledby="options-h">
+        <h2 id="options-h" class="page-h">Opzioni di gara</h2>
+        <p id="options-summary" class="summary"></p>
+        <ul id="option-rows" class="option-rows" role="listbox" aria-labelledby="options-h"></ul>
+      </section>
+
+      <section class="page" data-page="grid" aria-labelledby="grid-h">
+        <h2 id="grid-h" class="page-h">In griglia</h2>
+        <p id="grid-summary" class="summary"></p>
+        <div class="grid" aria-label="Griglia di partenza">
+          <div class="slot" data-p="0"></div>
+          <div class="slot" data-p="1"></div>
+        </div>
+      </section>
+
+      <section class="page" data-page="records" aria-labelledby="records-h">
+        <h2 id="records-h" class="page-h">Albo d'oro</h2>
+        <div id="records" class="records"></div>
       </section>
     </main>
 
-    <section class="tracks" aria-label="Scegli il circuito">
-      <button id="mode" class="mode-toggle" type="button" aria-pressed="false">
-        <span class="mode-switch" aria-hidden="true"></span>
-        <span id="mode-label">Sfida: un kart a testa</span>
-      </button>
-      <div id="track-cards" class="track-cards"></div>
-    </section>
-
-    <footer id="hint" class="hint" aria-live="polite">Apro la stanza…</footer>
+    <footer class="menu-foot">
+      <p id="hint" class="hint" aria-live="polite">Apro la stanza…</p>
+      <p class="keys">Dal telefono: frecce e OK. Dal PC: frecce, Invio ed Esc, o il mouse.</p>
+    </footer>
 
     <div id="lights" class="lights" hidden aria-live="assertive">
       <span class="light"></span><span class="light"></span><span class="light"></span>
@@ -67,6 +97,17 @@
           <button id="back" class="btn btn-ghost">Torna in griglia</button>
         </div>
         <p class="results-note">Anche dal telefono potete chiedere la rivincita.</p>
+      </div>
+    </div>
+
+    <div id="pause" class="pause" hidden>
+      <div class="pause-card" role="dialog" aria-labelledby="pause-h">
+        <h2 id="pause-h" class="pause-h">Pausa</h2>
+        <div class="pause-actions">
+          <button id="pause-resume" class="btn btn-sun" type="button">Riprendi</button>
+          <button id="pause-restart" class="btn btn-ghost" type="button">Ricomincia</button>
+          <button id="pause-quit" class="btn btn-ghost" type="button">Esci al menù</button>
+        </div>
       </div>
     </div>
 

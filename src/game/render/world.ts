@@ -6,6 +6,7 @@ import type { CrosserDef, Track } from "../sim/track";
 import { buildScanno } from "./scanno";
 import { buildLochNess } from "./lochness";
 import { buildSkye } from "./skye";
+import { buildArena } from "./arena";
 import type { Scenery } from "./theme";
 import { mergeStatic } from "./kit";
 
@@ -139,7 +140,7 @@ export function buildWorld(track: Track): World {
   const world = new THREE.Group();
   const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
 
-  const builders = { scanno: buildScanno, lochness: buildLochNess, skye: buildSkye };
+  const builders = { scanno: buildScanno, lochness: buildLochNess, skye: buildSkye, arena: buildArena };
   const scenery = builders[track.def.theme](track);
   world.add(scenery.group);
   mergeStatic(scenery.group); // hundreds of static boxes → a few draw calls

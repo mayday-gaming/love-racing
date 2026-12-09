@@ -6,7 +6,7 @@ import { buildWorld } from "./render/world";
 import type { Scenery } from "./render/theme";
 import { trackById } from "./sim/tracks";
 import { buildKart, type KartMesh } from "./render/kartMesh";
-import { Race, formatTime, type Participant, type RaceEvent, type Racer, type Result } from "./sim/race";
+import { BATTLE_TIME, Race, formatTime, type Participant, type RaceEvent, type RaceOptions, type Racer, type Result } from "./sim/race";
 import { Track } from "./sim/track";
 import { driftLevel, type KartInput } from "./sim/kart";
 
@@ -53,6 +53,8 @@ export interface GameOptions {
   input: (id: number) => KartInput;
   onFinish: (results: Result[]) => void;
   onEvent?: (e: RaceEvent & { place: number }) => void;
+  /** engine class, items, battle */
+  race?: RaceOptions;
   /** a human's item slot changed (for the phone) */
   onItemState?: (id: number, item: ItemKind | null, rolling: boolean) => void;
   /** a human got hit (vibrate the phone) */
@@ -91,7 +93,7 @@ export class Game {
 
   constructor(private opts: GameOptions) {
     const track = new Track(trackById(opts.trackId));
-    this.race = new Race(track, opts.participants, opts.laps ?? 3);
+    this.race = new Race(track, opts.participants, opts.laps ?? 3, Math.random, opts.race);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     // split-screen renders the scene twice: keep the pixel count reasonable
@@ -117,6 +119,7 @@ export class Game {
     for (const r of this.race.racers) {
       const mesh = buildKart(r.look, r.name, r.color, r.partner);
       mesh.update(r.kart, 0, "grid");
+      if (this.race.battle) mesh.setBalloons(r.balloons);
       mesh.tag.layers.set(1 + r.id);
       this.scene.add(mesh.root);
       this.karts.set(r.id, mesh);
@@ -367,7 +370,8 @@ export class Game {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
-    const dt = Math.min(0.25, (now - this.last) / 1000);
+    // paused: time stands still (the frame is still drawn)
+    const dt = this.paused ? 0 : Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     if (this.fpsEl && dt > 0) {
       this.fps += (1 / dt - this.fps) * 0.05;
@@ -392,6 +396,14 @@ export class Game {
       this.opts.onEvent?.({ ...e, place });
       this.emotes.onEvent(e);
       if (e.type === "bump") continue;
+      if (e.type === "pop") {
+        this.karts.get(r.id)?.setBalloons(e.left);
+        burstHearts(this.particles, r.kart.x, r.kart.z, "#ff4f7b", 12, 0.8);
+        audio.sfx("pop");
+        const pv = this.views.find((x) => x.racer.id === e.id);
+        if (pv) this.banner(pv, e.left ? `${e.left === 1 ? "Ultimo palloncino!" : `${e.left} palloncini`}` : "Fuori!", 1200);
+        continue;
+      }
       if (e.type === "finish") {
         burstConfetti(this.particles, r.kart.x, r.kart.z);
         this.confettiAt.set(r.id, now + 900);
@@ -420,7 +432,7 @@ export class Game {
       this.effects(r, dt, now);
       const k = r.kart;
       // engines rev on the grid too when you press the gas
-      if (!r.bot) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas);
+      if (!r.bot && !this.paused) audio.engine(r.id, k.speed, !!this.opts.input(r.id).gas);
       if (k.tricks !== (this.tricksSeen.get(r.id) ?? 0)) {
         this.tricksSeen.set(r.id, k.tricks);
         if (!r.bot) audio.sfx("trick");
@@ -506,11 +518,19 @@ export class Game {
         v.els.place.dataset.place = String(place);
         v.els.place.innerHTML = `<b>${place}</b><i>°</i>`;
       }
-      const lap = this.race.displayLap(r);
-      (v.els.lap.querySelector(".lap-n") as HTMLElement).textContent = String(lap);
-      (v.els.lap.querySelector(".lap-of") as HTMLElement).textContent = `/${this.race.totalLaps}`;
-      v.els.lap.classList.toggle("is-final", lap === this.race.totalLaps && this.race.running);
-      v.els.time.textContent = formatTime(r.finishTime ?? this.race.time);
+      if (this.race.battle) {
+        // balloons left instead of laps; the clock counts down
+        (v.els.lap.querySelector(".lap-n") as HTMLElement).textContent = "♥".repeat(r.balloons) || "✕";
+        (v.els.lap.querySelector(".lap-of") as HTMLElement).textContent = "";
+        v.els.lap.classList.toggle("is-final", r.balloons === 1);
+        v.els.time.textContent = formatTime(Math.max(0, BATTLE_TIME - this.race.time));
+      } else {
+        const lap = this.race.displayLap(r);
+        (v.els.lap.querySelector(".lap-n") as HTMLElement).textContent = String(lap);
+        (v.els.lap.querySelector(".lap-of") as HTMLElement).textContent = `/${this.race.totalLaps}`;
+        v.els.lap.classList.toggle("is-final", lap === this.race.totalLaps && this.race.running);
+        v.els.time.textContent = formatTime(r.finishTime ?? this.race.time);
+      }
       for (const o of this.race.racers) {
         const dot = v.els.dots.get(o.id);
         dot?.setAttribute("cx", o.kart.x.toFixed(1));
@@ -675,6 +695,14 @@ export class Game {
       burstHearts(this.particles, k.x, k.z, r.color, 5, 0.55);
       this.confettiAt.set(r.id, now + 700);
     }
+  }
+
+  private paused = false;
+
+  /** Freeze the race (pause menu). */
+  setPaused(on: boolean) {
+    this.paused = on;
+    if (on) audio.quietCars();
   }
 
   /** Double Dash: show the swap (seats, a puff of hearts, a banner). */

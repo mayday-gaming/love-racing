@@ -132,7 +132,7 @@ export function createEditor(initial: Look, onChange?: (look: Look) => void): Ed
   const kartState: KartState = {
     x: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, hint: 0, s: 0, lateral: 0,
     offRoad: false, steerVis: 0, drift: 0, wheelSpin: 0, power: 1,
-    spin: 0, boost: 0, shield: 0, spinVis: 0, mud: false, driftDir: 0, driftCharge: 0, miniTurbo: 0, turbos: 0, y: 0, vy: 0, air: false, onRamp: false, tricked: false, trickTime: 0, tricks: 0, driftHeld: false,
+    spin: 0, boost: 0, shield: 0, spinVis: 0, mud: false, driftDir: 0, driftCharge: 0, miniTurbo: 0, turbos: 0, cc: 1, y: 0, vy: 0, air: false, onRamp: false, tricked: false, trickTime: 0, tricks: 0, driftHeld: false,
   };
   const turntable = new THREE.Group();
   scene.add(turntable);

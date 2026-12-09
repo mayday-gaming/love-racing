@@ -46,14 +46,34 @@
         <span id="phase" class="phase"></span>
         <span id="ping" class="pad-ping"></span>
         <button id="edit-look" class="pill" type="button">Pilota</button>
-        <button id="pick-track" class="pill" type="button">Pista</button>
-        <button id="pick-mode" class="pill" type="button" hidden>Sfida</button>
         <button id="steer-mode" class="pill" type="button">Sterzo: touch</button>
         <button id="center" class="pill" type="button" hidden>Centra</button>
-        <button id="ready" class="pill pill-ready" type="button">Sono pronto</button>
+        <button id="ready" class="pill pill-ready" type="button" hidden>Sono pronto</button>
+        <button id="pause-btn" class="pill" type="button" hidden>Pausa</button>
         <button id="skip" class="pill" type="button" hidden>Salta intro</button>
         <button id="swap-drive" class="pill" type="button" hidden>Scambio</button>
       </header>
+
+      <div id="remote" class="remote" hidden>
+        <p id="remote-label" class="remote-label">Menù principale</p>
+        <div class="dpad" role="group" aria-label="Frecce">
+          <button class="dpad-btn up" type="button" data-key="up" aria-label="Su">▲</button>
+          <button class="dpad-btn left" type="button" data-key="left" aria-label="Sinistra">◀</button>
+          <button class="dpad-btn right" type="button" data-key="right" aria-label="Destra">▶</button>
+          <button class="dpad-btn down" type="button" data-key="down" aria-label="Giù">▼</button>
+        </div>
+        <div class="remote-actions">
+          <button id="remote-ok" class="remote-ok" type="button" data-key="ok">OK</button>
+          <button class="remote-back" type="button" data-key="back">Indietro</button>
+        </div>
+      </div>
+
+      <div id="pause-sheet" class="pause-sheet" hidden>
+        <p class="pause-title">Pausa</p>
+        <button class="btn btn-big" type="button" data-pause="resume">Riprendi</button>
+        <button class="btn btn-ghost" type="button" data-pause="restart">Ricomincia</button>
+        <button class="btn btn-ghost" type="button" data-pause="quit">Esci al menù</button>
+      </div>
 
       <div id="mate-zone" class="mate-zone" hidden>
         <p class="mate-title">Navigatore</p>

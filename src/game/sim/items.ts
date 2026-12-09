@@ -139,11 +139,15 @@ export class Items {
   crossers: Crosser[] = [];
   events: ItemEvent[] = [];
 
-  constructor(private track: Track, private rand: () => number = Math.random) {
+  constructor(
+    private track: Track,
+    private rand: () => number = Math.random,
+    enabled = true,
+  ) {
     const L = track.length;
     const def = track.def;
     // rows of item boxes across the road
-    for (const f of def.boxes) {
+    for (const f of enabled ? def.boxes : []) {
       for (const lat of [-5.2, -1.75, 1.75, 5.2].map((l) => l * (def.width / 15))) {
         const p = track.pointAt(L * f, lat);
         this.boxes.push({ x: p.x, z: p.z, respawnAt: 0 });
@@ -342,7 +346,11 @@ export class Items {
     h.kart.spin = time;
     h.kart.boost = 0;
     this.events.push({ type: "hit", id: h.id, by, cause });
+    this.onHit?.(h.id);
   }
+
+  /** called for every hit that lands (the battle pops a balloon) */
+  onHit?: (id: number) => void;
 
   /** Use the held item. `order` = standings, leader first. */
   use(h: Holder, holders: Holder[], order: Holder[], time: number) {

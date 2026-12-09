@@ -92,8 +92,39 @@ export const SKYE: TrackDef = {
   ],
 };
 
+/** Balloon battle: a ring of tarmac around a heart fountain at the Highland Games. */
+function ringPoints(rx: number, rz: number, n: number): [number, number][] {
+  // a rounded square (superellipse) traced clockwise, starting on the +x side
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const k = 0.6; // < 1: squarer
+    out.push([Math.sign(c) * Math.abs(c) ** k * rx, Math.sign(s) * Math.abs(s) ** k * rz]);
+  }
+  return out;
+}
+
+export const ARENA: TrackDef = {
+  id: "arena",
+  name: "Highland Games",
+  blurb: "Battaglia coi palloncini nel prato dei giochi scozzesi.",
+  theme: "arena",
+  width: 30,
+  points: ringPoints(48, 42, 20),
+  boxes: [0.0, 0.25, 0.5, 0.75],
+  pads: [
+    [0.31, 0],
+    [0.81, 0],
+  ],
+  ramps: [0.07, 0.57],
+  puddles: [],
+  crossers: [],
+};
+
 export const TRACKS: TrackDef[] = [HEART_LAKE, LOCH_NESS, SKYE];
 
 export function trackById(id: string | undefined): TrackDef {
-  return TRACKS.find((t) => t.id === id) ?? HEART_LAKE;
+  return [...TRACKS, ARENA].find((t) => t.id === id) ?? HEART_LAKE;
 }

@@ -17,6 +17,9 @@ export interface Participant {
 }
 
 export interface Racer extends Participant, Holder {
+  /** battle: balloons left, and when this kart ran out (race time) */
+  balloons: number;
+  outAt: number | null;
   kart: KartState;
   brain: BotBrain | null;
   /** number of times the start line was crossed forwards (1 = on lap 1) */
@@ -36,14 +39,33 @@ export interface Result {
   place: number;
   time: number | null;
   best: number | null;
+  /** battle: balloons left */
+  balloons: number;
 }
 
 export type RaceEvent =
   | { type: "lap"; id: number; lap: number }
   | { type: "finish"; id: number }
-  | { type: "bump"; id: number; other: number };
+  | { type: "bump"; id: number; other: number }
+  | { type: "pop"; id: number; left: number };
 
 export const STEP = 1 / 120;
+
+export type Cc = 100 | 150 | 200;
+export const CC_FACTOR: Record<Cc, number> = { 100: 0.85, 150: 1, 200: 1.18 };
+const CC_BOT_SKILL: Record<Cc, number> = { 100: 0.86, 150: 0.95, 200: 1.0 };
+
+export interface RaceOptions {
+  cc?: Cc;
+  /** item boxes on the track */
+  items?: boolean;
+  /** balloon battle instead of laps */
+  battle?: boolean;
+}
+
+/** Balloon battle: balloons each, and how long a battle lasts at most (s). */
+export const BALLOONS = 3;
+export const BATTLE_TIME = 150;
 /** after the first kart finishes, the others get this long */
 export const FINISH_GRACE = 30;
 
@@ -59,16 +81,30 @@ export class Race {
   readonly items: Items;
   private lastBump = 0;
 
-  constructor(readonly track: Track, participants: Participant[], readonly totalLaps = 3, rand: () => number = Math.random) {
-    this.items = new Items(track, rand);
+  readonly battle: boolean;
+  readonly cc: Cc;
+
+  constructor(
+    readonly track: Track,
+    participants: Participant[],
+    readonly totalLaps = 3,
+    rand: () => number = Math.random,
+    opts: RaceOptions = {},
+  ) {
+    this.battle = !!opts.battle;
+    this.cc = opts.cc ?? 150;
+    this.items = new Items(track, rand, opts.items ?? true);
+    if (this.battle) this.items.onHit = (id) => this.popBalloon(id);
     this.racers = participants.map((p, i) => {
       // grid: two staggered slots behind the line
       const s = track.length - 9 - i * 7;
       const lateral = i % 2 === 0 ? -3.2 : 3.2;
       return {
         ...p,
-        kart: createKart(track, s, lateral),
-        brain: p.bot ? createBot() : null,
+        kart: { ...createKart(track, s, lateral), cc: CC_FACTOR[this.cc] },
+        brain: p.bot ? createBot(CC_BOT_SKILL[this.cc]) : null,
+        balloons: BALLOONS,
+        outAt: null,
         lap: 0,
         finishTime: null,
         laps: [],
@@ -96,6 +132,14 @@ export class Race {
 
   /** Current standings, leader first. */
   standings(): Racer[] {
+    if (this.battle) {
+      // still in, then most balloons; among the eliminated, who lasted longer
+      return [...this.racers].sort((a, b) => {
+        if ((a.outAt === null) !== (b.outAt === null)) return a.outAt === null ? -1 : 1;
+        if (a.outAt !== null && b.outAt !== null) return b.outAt - a.outAt;
+        return b.balloons - a.balloons;
+      });
+    }
     return [...this.racers].sort((a, b) => {
       if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
       if (a.finishTime !== null) return -1;
@@ -135,6 +179,8 @@ export class Race {
         r.brain ??= createBot(0.8);
         input = botInput(r.brain, r.kart, this.track, 0, null, this.time);
         r.kart.power = 0.8;
+      } else if (r.outAt !== null) {
+        input = NO_INPUT; // out of balloons: coast to a stop
       } else if (r.brain) {
         input = botInput(r.brain, r.kart, this.track, this.distance(r), leaderHuman, this.time);
         // Cupido loves showing off on the ramps
@@ -156,7 +202,9 @@ export class Race {
       stepKart(r.kart, input, this.track, STEP);
       const s = r.kart.s;
 
-      if (prevS > L * 0.75 && s < L * 0.25) {
+      if (this.battle) {
+        // no laps in a battle
+      } else if (prevS > L * 0.75 && s < L * 0.25) {
         r.lap += 1;
         if (r.lap >= 2 && r.finishTime === null) {
           r.laps.push(this.time - r.lapStart);
@@ -180,6 +228,11 @@ export class Race {
       }
     }
 
+    if (this.battle) {
+      const alive = this.racers.filter((r) => r.outAt === null).length;
+      if (alive <= 1 || this.time >= BATTLE_TIME) this.done = true;
+      return;
+    }
     const hasHumans = this.racers.some((r) => !r.bot);
     const humansLeft = this.racers.some((r) => !r.bot && r.finishTime === null);
     const allDone = this.racers.every((r) => r.finishTime !== null);
@@ -189,8 +242,18 @@ export class Race {
     }
   }
 
+  /** Battle: every hit costs a balloon; no balloons left and you're out. */
+  private popBalloon(id: number) {
+    const r = this.racers.find((x) => x.id === id);
+    if (!r || r.outAt !== null || r.balloons <= 0) return;
+    r.balloons--;
+    this.events.push({ type: "pop", id: r.id, left: r.balloons });
+    if (r.balloons === 0) r.outAt = this.time;
+  }
+
   results(): Result[] {
     return this.standings().map((r, i) => ({
+      balloons: r.balloons,
       id: r.id,
       name: r.name,
       bot: r.bot,

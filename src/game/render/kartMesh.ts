@@ -23,6 +23,8 @@ export interface KartMesh {
   update(k: KartState, t: number, mood: Mood): void;
   /** Double Dash: swap who sits at the wheel and who rides on the back */
   swapSeats(): void;
+  /** Battle: show this many balloons tied to the kart (0 hides them) */
+  setBalloons(n: number): void;
 }
 
 function nameTag(name: string, color: string): THREE.Sprite {
@@ -201,6 +203,30 @@ export function buildKart(look: Look, name: string, tagColor: string, partnerLoo
   const tag = nameTag(name, tagColor);
   root.add(tag);
 
+  // battle balloons, tied behind the seat (hidden outside battles)
+  const balloons: THREE.Group[] = [];
+  const balloonMat = new THREE.MeshToonMaterial({ color: tagColor });
+  const stringMat = new THREE.LineBasicMaterial({ color: "#f6efe6" });
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), balloonMat);
+    ball.scale.set(1, 1.2, 1);
+    ball.position.y = 2.4 + i * 0.15;
+    const knot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.14, 6), balloonMat);
+    knot.position.y = ball.position.y - 0.52;
+    knot.rotation.x = Math.PI;
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.6, 0), new THREE.Vector3(0, ball.position.y - 0.58, 0)]),
+      stringMat,
+    );
+    g.add(ball, knot, line);
+    g.position.set(-1.0, 0, (i - 1) * 0.55);
+    g.rotation.x = (i - 1) * 0.25;
+    g.visible = false;
+    root.add(g);
+    balloons.push(g);
+  }
+
   const phase = Math.random() * 10;
   let exprUntil = 0;
   let action: Action | null = null;
@@ -220,6 +246,9 @@ export function buildKart(look: Look, name: string, tagColor: string, partnerLoo
     tag,
     get driver() {
       return driver;
+    },
+    setBalloons(n) {
+      balloons.forEach((b, i) => (b.visible = i < n));
     },
     swapSeats() {
       if (!partner) return;

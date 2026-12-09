@@ -491,7 +491,7 @@ export class Audio {
   }
 
   /** Item and hazard sounds. */
-  sfx(name: "pickup" | "got" | "fire" | "boost" | "shield" | "petals" | "drop" | "hit" | "blocked" | "jump" | "trick") {
+  sfx(name: "pickup" | "got" | "fire" | "boost" | "shield" | "petals" | "drop" | "hit" | "blocked" | "jump" | "trick" | "pop") {
     if (!this.sfxReady()) return;
     const t = this.ctx!.currentTime;
     switch (name) {
@@ -504,6 +504,10 @@ export class Audio {
         break;
       case "fire":
         this.noiseSweep(t, 0.35, 500, 3500, 0.25);
+        break;
+      case "pop":
+        this.noiseSweep(t, 0.12, 4000, 900, 0.3);
+        this.sweep("sine", 900, 200, t, 0.15, 0.12);
         break;
       case "jump":
         this.sweep("square", 260, 820, t, 0.22, 0.05);

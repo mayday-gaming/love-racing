@@ -69,13 +69,15 @@ export function duelOf(d: RivalryData, x: string, y: string): { mine: number; th
 }
 
 /** Record one race. Returns what's worth celebrating. */
-export function recordRace(d: RivalryData, o: RaceOutcome): RaceNews {
+export function recordRace(d: RivalryData, o: RaceOutcome, countWins = true): RaceNews {
   const news: RaceNews = { records: [], personal: [] };
   const humans = o.results.filter((r) => !r.bot && r.name.trim());
   for (const r of humans) {
     const p = player(d, r.name);
-    p.races++;
-    if (r.place === 1) p.wins++;
+    if (countWins) {
+      p.races++;
+      if (r.place === 1) p.wins++;
+    }
     if (r.best !== null) {
       const prev = p.best[o.trackId];
       if (prev === undefined || r.best < prev) {
@@ -90,7 +92,7 @@ export function recordRace(d: RivalryData, o: RaceOutcome): RaceNews {
     }
   }
   // head-to-head: every pair of humans, whoever finished ahead
-  for (let i = 0; i < humans.length; i++) {
+  for (let i = 0; countWins && i < humans.length; i++) {
     for (let j = i + 1; j < humans.length; j++) {
       const [x, y] = [humans[i], humans[j]];
       if (key(x.name) === key(y.name)) continue;

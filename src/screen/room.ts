@@ -3,7 +3,8 @@
 import type { Conn, Host } from "../shared/transport";
 import type { Participant } from "../game/sim/race";
 import { CUPIDO_LOOK, sanitizeLook, type Look } from "../shared/look";
-import { TRACKS, trackById } from "../game/sim/tracks";
+import { TRACKS } from "../game/sim/tracks";
+import { effectiveKind, initialMenu, nav, pageLabel, type Kind, type MenuPage, type MenuState, type NavKey } from "./menu";
 import {
   BOT_NAME,
   MAX_PLAYERS,
@@ -12,10 +13,8 @@ import {
   cleanName,
   randomToken,
   INTRO_SECONDS,
-  GP_ID,
-  GP_NAME,
   type GpInfo,
-  type Mode,
+  type PauseCmd,
   type Phase,
   type ToController,
   type ToScreen,
@@ -80,12 +79,15 @@ export class GameRoom {
     return this.players.filter((pl): pl is PlayerState => !!pl?.conn);
   }
 
-  /** the track for the next race */
+  /** the lobby menu: page, cursor and the settings chosen so far */
+  menu: MenuState = initialMenu();
+  /** the track of the race being run (changes along a Gran Premio) */
   trackId = TRACKS[0].id;
-  /** what was picked in the lobby: a track id, or GP_ID for the Gran Premio */
-  selection = TRACKS[0].id;
-  /** duel (a kart each) or team (Double Dash: one kart, two phones) */
-  mode: Mode = "duel";
+  /** the kind of the race being run (Double Dash falls back to a race with one phone) */
+  kind: Kind = "race";
+  /** paused mid-race (from a phone or Esc on the PC) */
+  paused = false;
+  private pauseListeners: ((cmd: PauseCmd) => void)[] = [];
   /** the race running now is a Double Dash one */
   teamRace = false;
   /** Double Dash: the slot whose phone drives (the other is the navigator) */
@@ -96,14 +98,59 @@ export class GameRoom {
   /** the Gran Premio under way: which race (0-based) and race wins per slot */
   gp: { race: number; wins: number[] } | null = null;
 
-  /** Pick a track or the Gran Premio (only in the lobby). "next" cycles through them. */
-  pickTrack(id: string) {
+  /** A key from the PC (keyboard, mouse) or from a phone used as a remote. */
+  navigate(key: NavKey, from: PlayerState | null = null) {
     if (this.phase !== "lobby") return;
-    const choices = [...TRACKS.map((t) => t.id), GP_ID];
-    if (id === "next") id = choices[(choices.indexOf(this.selection) + 1) % choices.length];
-    this.selection = id === GP_ID ? GP_ID : trackById(id).id;
-    this.trackId = this.selection === GP_ID ? TRACKS[0].id : this.selection;
+    const before = this.menu.page;
+    const { state, action } = nav(this.menu, key, this.humans.length, !!from);
+    this.menu = state;
+    if (before === "grid" && state.page !== "grid") this.clearReady();
+    if (action === "ready" && from) {
+      from.ready = !from.ready;
+      this.send(from, { t: "ready", v: from.ready });
+      this.maybeStart();
+    } else if (action === "start" && this.humans.length) {
+      for (const pl of this.humans) pl.ready = true;
+      this.maybeStart();
+    }
     this.announceLobby();
+    this.changed();
+  }
+
+  /** Jump the menu somewhere (mouse clicks on the screen). */
+  setMenu(page: MenuPage, cursor: number) {
+    if (this.phase !== "lobby") return;
+    if (this.menu.page === "grid" && page !== "grid") this.clearReady();
+    this.menu = { ...this.menu, page, cursor };
+    if (page === "track" && TRACKS[cursor]) this.menu.settings = { ...this.menu.settings, track: TRACKS[cursor].id };
+    this.announceLobby();
+    this.changed();
+  }
+
+  private clearReady() {
+    for (const pl of this.players) {
+      if (pl?.ready) {
+        pl.ready = false;
+        this.send(pl, { t: "ready", v: false });
+      }
+    }
+  }
+
+  onPause(cb: (cmd: PauseCmd) => void) {
+    this.pauseListeners.push(cb);
+  }
+
+  /** Pause menu: pause/resume, restart the race, or quit to the menu. */
+  pause(cmd: PauseCmd) {
+    if (this.phase !== "race" && !(cmd === "quit" && this.phase !== "lobby")) return;
+    if (cmd === "toggle") cmd = this.paused ? "resume" : "pause";
+    if (cmd === "pause" && this.paused) return;
+    if (cmd === "resume" && !this.paused) return;
+    this.paused = cmd === "pause";
+    this.broadcast({ t: "paused", v: this.paused });
+    this.pauseListeners.forEach((cb) => cb(cmd));
+    if (cmd === "restart") this.startCountdown();
+    if (cmd === "quit") this.backToLobby();
     this.changed();
   }
 
@@ -113,21 +160,12 @@ export class GameRoom {
   }
 
   private announceLobby() {
-    const trackName = this.selection === GP_ID ? GP_NAME : trackById(this.trackId).name;
     this.broadcast({
       t: "lobby",
       humans: this.humans.length,
-      track: this.selection,
-      trackName,
-      mode: this.mode,
+      page: this.menu.page,
+      label: pageLabel(this.menu.page),
     });
-  }
-
-  setMode(mode: Mode) {
-    if (this.phase !== "lobby") return;
-    this.mode = mode === "team" ? "team" : "duel";
-    this.announceLobby();
-    this.changed();
   }
 
   /** Called when driver and navigator swap seats. */
@@ -178,9 +216,22 @@ export class GameRoom {
     }
   }
 
-  /** Who races: connected phones, and Cupido the bot in any empty seat. */
-  participants(): Participant[] {
-    const team = this.teamPhones;
+  /**
+   * Who races: connected phones, and Cupido the bot in any empty seat.
+   * Double Dash puts both phones on one kart; the time trial has no bot.
+   * `kind` defaults to the race being run (the menu passes its choice for the preview).
+   */
+  participants(kind: Kind = this.kind): Participant[] {
+    const both = this.players[0]?.conn && this.players[1]?.conn;
+    const team =
+      kind === "team" && both
+        ? { driver: this.players[this.teamDriver]!, navigator: this.players[1 - this.teamDriver]! }
+        : null;
+    if (kind === "trial") {
+      return this.players.flatMap((pl, p) =>
+        pl?.conn ? [{ id: p, name: pl.name, color: PLAYER_COLORS[p], bot: false, look: pl.look }] : [],
+      );
+    }
     if (team) {
       return [
         {
@@ -265,8 +316,11 @@ export class GameRoom {
           this.send(player, { t: "ready", v: player.ready });
           this.maybeStart();
           break;
-        case "pick":
-          this.pickTrack(String(msg.track));
+        case "nav":
+          if (["up", "down", "left", "right", "ok", "back"].includes(msg.key)) this.navigate(msg.key, player);
+          return;
+        case "pause":
+          if (["toggle", "resume", "restart", "quit"].includes(msg.cmd)) this.pause(msg.cmd);
           return;
         case "skip":
           this.skipIntro();
@@ -280,9 +334,6 @@ export class GameRoom {
         case "rematch":
           this.rematch();
           break;
-        case "mode":
-          this.setMode(msg.mode);
-          return;
         case "swap":
           this.swapSeats();
           return;
@@ -380,11 +431,13 @@ export class GameRoom {
   }
 
   private maybeStart() {
-    if (this.phase === "lobby" && this.allReady) {
-      this.teamRace = this.mode === "team" && this.humans.length === 2;
+    if (this.phase === "lobby" && this.menu.page === "grid" && this.allReady) {
+      const s = this.menu.settings;
+      this.kind = effectiveKind(s.kind, this.humans.length);
+      this.teamRace = this.kind === "team";
       this.teamDriver = 0;
-      this.gp = this.selection === GP_ID ? { race: 0, wins: [0, 0] } : null;
-      if (this.gp) this.trackId = TRACKS[0].id;
+      this.gp = this.kind === "gp" ? { race: 0, wins: [0, 0] } : null;
+      this.trackId = this.gp ? TRACKS[0].id : this.kind === "battle" ? "arena" : s.track;
       this.startCountdown();
     }
   }
@@ -393,6 +446,10 @@ export class GameRoom {
   private startCountdown() {
     window.clearInterval(this.timer);
     window.clearTimeout(this.introTimer);
+    if (this.paused) {
+      this.paused = false;
+      this.broadcast({ t: "paused", v: false });
+    }
     // a phone left since the last race: back to a kart each
     if (this.teamRace && this.humans.length < 2) this.teamRace = false;
     this.sendRoles();
@@ -475,8 +532,10 @@ export class GameRoom {
     this.countdown = 0;
     this.gp = null;
     this.teamRace = false;
+    this.paused = false;
+    this.broadcast({ t: "paused", v: false });
     this.sendRoles();
-    this.trackId = this.selection === GP_ID ? TRACKS[0].id : this.selection;
+    this.menu = { ...this.menu, page: "grid", cursor: 0 };
     for (const pl of this.players) {
       if (pl) {
         pl.ready = false;

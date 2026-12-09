@@ -14,7 +14,6 @@ import {
   BOT_NAME,
   type Phase,
   type GpInfo,
-  type Mode,
   type Role,
   type ToController,
   type ToScreen,
@@ -62,7 +61,7 @@ const state = {
   rtt: null as number | null,
   lastPong: 0,
   steerMode: "touch" as "touch" | "tilt",
-  mode: "duel" as Mode,
+  page: "title",
   role: "solo" as Role,
   tiltNeutral: null as number | null,
   tiltAngle: 0,
@@ -265,11 +264,12 @@ function onMessage(msg: ToController) {
       break;
     case "lobby":
       state.humans = msg.humans;
+      state.page = msg.page;
+      $("#remote-label").textContent = msg.label;
       setReady(state.ready);
-      $("#pick-track").textContent = `${msg.trackName} ›`;
-      state.mode = msg.mode;
-      $("#pick-mode").textContent = msg.mode === "team" ? "Double Dash ›" : "Sfida ›";
-      $("#pick-mode").hidden = state.phase !== "lobby" || msg.humans < 2;
+      break;
+    case "paused":
+      $("#pause-sheet").hidden = !msg.v;
       break;
     case "role":
       setRole(msg.role, msg.mate);
@@ -310,6 +310,25 @@ function setReady(v: boolean) {
   const b = $("#ready");
   b.setAttribute("aria-pressed", String(v));
   b.textContent = v ? "Pronto ✓" : state.humans <= 1 ? `Sfida ${BOT_NAME}` : "Sono pronto";
+  // on the grid page OK means "I'm ready"
+  const ok = $("#remote-ok");
+  const grid = state.page === "grid";
+  ok.textContent = grid ? (v ? "Pronto ✓" : "Pronto?") : "OK";
+  ok.classList.toggle("is-ready", grid && v);
+  $("#ready").hidden = true;
+}
+
+/** In the lobby the pad turns into a remote for the menu on the PC. */
+function showRemote(on: boolean) {
+  $("#remote").hidden = !on;
+  document.body.classList.toggle("is-remote", on);
+  if (on) {
+    $("#steer-zone").hidden = true;
+    $("#mate-zone").hidden = true;
+  } else {
+    $("#steer-zone").hidden = state.role === "navigator";
+    $("#mate-zone").hidden = state.role !== "navigator";
+  }
 }
 
 let goTimer: number | undefined;
@@ -317,10 +336,10 @@ let goTimer: number | undefined;
 function setPhase(phase: Phase, n?: number) {
   state.phase = phase;
   const big = $("#big");
-  $("#ready").hidden = phase !== "lobby";
   $("#edit-look").hidden = phase !== "lobby";
-  $("#pick-track").hidden = phase !== "lobby";
-  $("#pick-mode").hidden = phase !== "lobby" || state.humans < 2;
+  $("#pause-btn").hidden = phase !== "race";
+  if (phase !== "race") $("#pause-sheet").hidden = true;
+  showRemote(phase === "lobby");
   $("#skip").hidden = phase !== "intro";
   if (phase !== "lobby") closeLookSheet(false);
   window.clearTimeout(goTimer);
@@ -388,8 +407,7 @@ function setRole(role: Role, mate?: string) {
   const nav = role === "navigator";
   document.body.classList.toggle("is-navigator", nav);
   document.body.classList.toggle("is-team", role !== "solo");
-  $("#mate-zone").hidden = !nav;
-  $("#steer-zone").hidden = nav;
+  showRemote(state.phase === "lobby");
   $("#swap-drive").hidden = role !== "driver";
   if (mate) $("#mate-help").textContent = `Guida ${mate}. Tu lanci gli oggetti e premi Trick nei salti.`;
   $("#drift").firstChild!.textContent = nav ? "Trick" : "Drift";
@@ -590,8 +608,17 @@ document.addEventListener(
 $("#ready").addEventListener("click", () => send({ t: "ready", v: !state.ready }));
 $("#rematch").addEventListener("click", () => send({ t: "rematch" }));
 $("#skip").addEventListener("click", () => send({ t: "skip" }));
-$("#pick-track").addEventListener("click", () => send({ t: "pick", track: "next" }));
-$("#pick-mode").addEventListener("click", () => send({ t: "mode", mode: state.mode === "team" ? "duel" : "team" }));
+$("#remote").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-key]");
+  if (!b) return;
+  vibrate(10);
+  send({ t: "nav", key: b.dataset.key as "up" | "down" | "left" | "right" | "ok" | "back" });
+});
+$("#pause-btn").addEventListener("click", () => send({ t: "pause", cmd: "toggle" }));
+$("#pause-sheet").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-pause]");
+  if (b) send({ t: "pause", cmd: b.dataset.pause as "resume" | "restart" | "quit" });
+});
 $("#swap").addEventListener("click", () => {
   vibrate(30);
   send({ t: "swap" });

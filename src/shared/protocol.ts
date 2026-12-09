@@ -3,8 +3,7 @@
 
 export const MAX_PLAYERS = 2;
 
-/** duel: one kart each. team (Double Dash): both phones drive one kart together. */
-export type Mode = "duel" | "team";
+export type PauseCmd = "toggle" | "pause" | "resume" | "restart" | "quit";
 export type Role = "solo" | "driver" | "navigator";
 
 export type Phase = "lobby" | "intro" | "countdown" | "race" | "results";
@@ -25,10 +24,10 @@ export type ToScreen =
   | { t: "rematch" }
   | { t: "use" }
   | { t: "skip" }
-  /** choose a track by id, or "next" to cycle */
-  | { t: "pick"; track: string }
-  /** lobby: race each other, or share one kart against the bot */
-  | { t: "mode"; mode: Mode }
+  /** the phone as a remote for the lobby menu */
+  | { t: "nav"; key: "up" | "down" | "left" | "right" | "ok" | "back" }
+  /** pause menu */
+  | { t: "pause"; cmd: PauseCmd }
   /** Double Dash: swap driver and navigator */
   | { t: "swap" };
 
@@ -40,7 +39,8 @@ export type ToController =
   | { t: "phase"; phase: Phase; n?: number }
   | { t: "ready"; v: boolean }
   /** how many phones are connected (1 → the ready button offers a race against the bot) */
-  | { t: "lobby"; humans: number; track: string; trackName: string; mode: Mode }
+  | { t: "lobby"; humans: number; page: string; label: string }
+  | { t: "paused"; v: boolean }
   /** what this phone does in the race: its own kart, or one seat of a shared kart */
   | { t: "role"; role: Role; mate?: string }
   /** live race info for the phone's top bar */
@@ -59,8 +59,6 @@ export interface GpInfo {
   done: boolean;
 }
 
-/** In the track picker, this id means "all the tracks, one after another". */
-export const GP_ID = "gp";
 export const GP_NAME = "Gran Premio";
 
 export const PLAYER_COLORS = ["#FF4F7B", "#2FD3C5"] as const;

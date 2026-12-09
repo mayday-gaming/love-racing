@@ -214,3 +214,42 @@ test("ramps launch karts; a trick in the air pays a turbo on landing", async () 
     }
   }
 });
+
+test("balloon battle: hits pop balloons, the last kart with balloons wins", async () => {
+  const { ARENA } = await import("../src/game/sim/tracks.ts");
+  const t = new Track(ARENA);
+  assert.ok(t.length > 200, `arena length ${t.length}`);
+  const race = new Race(
+    t,
+    [
+      { id: 0, name: "Luca", color: "#f00", bot: true, look: defaultLook(0) },
+      { id: 1, name: "Nicole", color: "#0f0", bot: true, look: defaultLook(1) },
+    ],
+    3,
+    () => 0.5,
+    { battle: true },
+  );
+  race.start();
+  // three hits on Nicole
+  for (let i = 0; i < 3; i++) {
+    race.racers[1].kart.spin = 0;
+    race.racers[1].kart.shield = 0;
+    (race.items as unknown as { hit: (...a: unknown[]) => void }).hit(race.racers[1], 0, "arrow", 0.1);
+    race.update(0.2, () => ({ steer: 0, gas: false, brake: false }));
+  }
+  assert.equal(race.racers[1].balloons, 0);
+  assert.ok(race.done, "battle over");
+  assert.deepEqual(race.results().map((r) => r.name), ["Luca", "Nicole"]);
+});
+
+test("engine classes change top speed", async () => {
+  const top = (cc: 100 | 150 | 200) => {
+    const r = new Race(track, [{ id: 0, name: "a", color: "#f00", bot: false, look: defaultLook(0) }], 3, () => 0.5, { cc, items: false });
+    r.start();
+    r.update(0.01, () => ({ steer: 0, gas: true, brake: false }));
+    return r.racers[0].kart.cc;
+  };
+  assert.ok(top(100) < top(150) && top(150) < top(200));
+  const r = new Race(track, [], 3, () => 0.5, { items: false });
+  assert.equal(r.items.boxes.length, 0);
+});

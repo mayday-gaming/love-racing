@@ -7,7 +7,10 @@ import "./game.css";
 import QRCode from "qrcode";
 import { GameRoom, type PlayerState } from "./room";
 import { hostRoom, netMode, RoomTakenError, type Host } from "../shared/transport";
-import { randomCode, isValidCode, BOT_NAME, GP_ID, GP_NAME } from "../shared/protocol";
+import { randomCode, isValidCode, BOT_NAME, GP_NAME } from "../shared/protocol";
+import { buildMenu, renderMenu } from "./menuView";
+import { MenuScene } from "../game/menuScene";
+import { effectiveKind, type Kind } from "./menu";
 import { duelOf, loadRivalry, recordCup, recordRace, saveRivalry, titlesFor, type RaceNews } from "./rivalry";
 import { Game } from "../game/game";
 import { formatTime, type Result } from "../game/sim/race";
@@ -16,7 +19,6 @@ import { audio } from "../game/audio";
 import { kartsLoaded, loadKarts } from "../game/render/models";
 import { ITEMS } from "../game/sim/items";
 import { TRACKS } from "../game/sim/tracks";
-import { Track } from "../game/sim/track";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -167,18 +169,20 @@ function hintFor(room: GameRoom): string {
   if (room.phase === "race" || room.phase === "results") return "";
   if (room.phase === "countdown" || room.phase === "intro") return "Si parte…";
   if (present.length === 0) return "Inquadrate il QR, ognuno col suo telefono. Se giochi da solo, corri contro il bot.";
-  if (present.length === 1) {
-    return present[0].ready
-      ? "Si parte…"
-      : `Aspettate il secondo pilota, oppure premete «Sfida ${BOT_NAME}» sul telefono per correre contro il bot.`;
-  }
+  const page = room.menu.page;
+  if (page === "title") return "Scegli Gioca per iniziare.";
+  if (page !== "grid") return "";
+  const kind = effectiveKind(room.menu.settings.kind, present.length);
   const waiting = room.players.filter((pl) => pl?.conn && !pl.ready).map((pl) => pl!.name);
-  if (room.mode === "team" && waiting.length) {
+  if (!waiting.length) return "Si parte…";
+  if (kind === "team") {
     const [a, b] = present;
-    return `Double Dash: ${a.name} guida, ${b.name} fa da navigatore (oggetti e trick). Potete scambiarvi in corsa. Premete Pronto.`;
+    return `Double Dash: ${a.name} guida, ${b.name} fa da navigatore (oggetti e trick). Potete scambiarvi in corsa. Premete OK quando siete pronti.`;
   }
-  if (waiting.length) return `Quando siete pronti premete Pronto sul telefono. Aspettiamo ${waiting.join(" e ")}.`;
-  return "";
+  if (present.length === 1 && kind !== "trial") {
+    return `Premi OK sul telefono per correre contro ${BOT_NAME}, o aspetta il secondo pilota.`;
+  }
+  return `Premete OK sul telefono quando siete pronti. Aspettiamo ${waiting.join(" e ")}.`;
 }
 
 let lastPhase = "lobby";
@@ -215,9 +219,9 @@ function showFatal(message: string) {
 }
 
 /** `?laps=N` on the screen URL sets the race length (default 3). */
-function lapsFromUrl(): number {
+function lapsFromUrl(): number | null {
   const n = Number(new URLSearchParams(location.search).get("laps"));
-  return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 3;
+  return Number.isInteger(n) && n >= 1 && n <= 9 ? n : null;
 }
 
 const MUSIC_KEY = "love-racing:music";
@@ -266,43 +270,13 @@ function setupSound(currentPhase: () => string) {
   document.addEventListener("keydown", first);
 }
 
-/** Three cards with a little map of each track; click to choose. */
-function buildTrackCards(onPick: (id: string) => void) {
-  const box = $("#track-cards");
-  box.innerHTML = "";
-  for (const def of TRACKS) {
-    const t = new Track(def, 4);
-    const xs = t.samples.map((p) => p.x);
-    const zs = t.samples.map((p) => p.z);
-    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    const d = t.samples.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join("") + "Z";
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "track-card";
-    b.dataset.track = def.id;
-    b.innerHTML = `<svg viewBox="${x0 - 12} ${z0 - 12} ${x1 - x0 + 24} ${z1 - z0 + 24}" aria-hidden="true"><path class="map-road" d="${d}"/></svg>
-      <span><span class="track-name"></span><span class="track-blurb"></span></span>`;
-    (b.querySelector(".track-name") as HTMLElement).textContent = def.name;
-    (b.querySelector(".track-blurb") as HTMLElement).textContent = def.blurb;
-    b.addEventListener("click", () => onPick(def.id));
-    box.append(b);
-  }
-  const gp = document.createElement("button");
-  gp.type = "button";
-  gp.className = "track-card track-card-gp";
-  gp.dataset.track = GP_ID;
-  gp.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="map-cup" d="M11 6h18v7a9 9 0 0 1-18 0zM11 9H5a6 6 0 0 0 6 7M29 9h6a6 6 0 0 1-6 7M20 22v7M13 34h14l-2-5H15z"/></svg>
-    <span><span class="track-name">${GP_NAME}</span><span class="track-blurb">I tre circuiti di fila: vince la coppa chi porta a casa più gare.</span></span>`;
-  gp.addEventListener("click", () => onPick(GP_ID));
-  box.append(gp);
-}
-
 interface ResultsExtra {
   /** Gran Premio: race n of total and race wins per slot */
   gp: { race: number; of: number; wins: number[]; done: boolean } | null;
   /** head-to-head between the two humans, after this race */
   duel: { a: string; b: string; aWins: number; bWins: number } | null;
   news: RaceNews;
+  kind: Kind;
 }
 
 function showResults(results: Result[], extra: ResultsExtra) {
@@ -318,6 +292,9 @@ function showResults(results: Result[], extra: ResultsExtra) {
   if (gp?.done) {
     const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
     $("#results-title").textContent = champ.bot ? `La coppa va a ${champ.name}!` : `Coppa a ${champ.name}!`;
+  } else if (extra.kind === "trial") {
+    const best = results.filter((r) => r.best !== null).sort((a, b) => a.best! - b.best!)[0];
+    $("#results-title").textContent = best ? `Giro migliore: ${formatTime(best.best)}` : "Prova finita";
   } else {
     $("#results-title").textContent = winner.bot ? `Vince ${winner.name}, il bot!` : `Vince ${winner.name}!`;
   }
@@ -336,7 +313,14 @@ function showResults(results: Result[], extra: ResultsExtra) {
     li.innerHTML = `<span class="results-place">${r.place}°</span><span class="results-name"></span>
       <span class="results-time"></span><span class="results-best"></span>`;
     (li.querySelector(".results-name") as HTMLElement).textContent = r.name + (r.bot ? " (bot)" : "");
-    (li.querySelector(".results-time") as HTMLElement).textContent = r.time === null ? "non arrivato" : formatTime(r.time);
+    (li.querySelector(".results-time") as HTMLElement).textContent =
+      extra.kind === "battle"
+        ? r.balloons
+          ? `${"♥".repeat(r.balloons)} ${r.balloons === 1 ? "palloncino" : "palloncini"}`
+          : "eliminato"
+        : r.time === null
+          ? "non arrivato"
+          : formatTime(r.time);
     (li.querySelector(".results-best") as HTMLElement).textContent = r.best === null ? "" : `giro migliore ${formatTime(r.best)}`;
     $("#results-list").append(li);
   }
@@ -363,8 +347,22 @@ async function main() {
   const room = new GameRoom(host);
   const rivalry = loadRivalry();
   room.onSwap(() => game?.swapSeats(0, room.teamDriver !== seatBase));
-  $("#mode").addEventListener("click", () => room.setMode(room.mode === "team" ? "duel" : "team"));
-  buildTrackCards((id) => room.pickTrack(id));
+  buildMenu(room);
+  const backdrop = new MenuScene($("#backdrop"));
+  let showcaseKey = "";
+  /** the backdrop follows the menu: the track being chosen, then the karts on the grid */
+  const updateBackdrop = () => {
+    const m = room.menu;
+    const s = m.settings;
+    const kind = effectiveKind(s.kind, room.humans.length);
+    backdrop.setTrack(m.page === "title" || m.page === "mode" || m.page === "records" ? s.track === "arena" ? "scanno" : s.track : kind === "gp" ? TRACKS[0].id : kind === "battle" ? "arena" : s.track);
+    const parts = m.page === "grid" ? room.participants(kind) : null;
+    const key = JSON.stringify(parts);
+    if (key !== showcaseKey) {
+      showcaseKey = key;
+      backdrop.setShowcase(parts);
+    }
+  };
   const slots = [...document.querySelectorAll<HTMLElement>(".slot")];
   let game: Game | null = null;
   let hudTimer: number | undefined;
@@ -382,7 +380,12 @@ async function main() {
         container: $("#game"),
         participants: room.participants(),
         trackId: room.trackId,
-        laps: lapsFromUrl(),
+        laps: lapsFromUrl() ?? room.menu.settings.laps,
+        race: {
+          cc: room.menu.settings.cc,
+          items: room.kind !== "trial" && (room.kind === "battle" || room.menu.settings.items),
+          battle: room.kind === "battle",
+        },
         input: (id) => {
           const now = performance.now();
           const team = room.teamPhones;
@@ -413,7 +416,9 @@ async function main() {
           const trackId = room.trackId;
           room.finishRace(results.map((r) => ({ ...r, time: formatTime(r.time) })));
           // a shared kart is teamwork, not part of the head-to-head
-          const news = room.teamRace ? { records: [], personal: [] } : recordRace(rivalry, { trackId, results });
+          const news = room.teamRace
+            ? { records: [], personal: [] }
+            : recordRace(rivalry, { trackId, results }, room.kind !== "trial");
           const gp = room.gp ? { race: room.gp.race + 1, of: TRACKS.length, wins: [...room.gp.wins], done: room.gpDone } : null;
           if (gp?.done) {
             const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
@@ -427,7 +432,7 @@ async function main() {
             const d = duelOf(rivalry, a.name, b.name);
             duel = { a: a.name, b: b.name, aWins: d.mine, bWins: d.theirs };
           }
-          showResults(results, { gp, duel, news });
+          showResults(results, { gp, duel, news, kind: room.kind });
         },
       });
   };
@@ -483,14 +488,12 @@ async function main() {
       renderSlot(el, room.players[i], i);
       renderRivalry(el, room, i, rivalry);
     });
-    document.querySelectorAll<HTMLElement>(".track-card").forEach((c) =>
-      c.setAttribute("aria-pressed", String(c.dataset.track === room.selection)),
-    );
     $("#hint").textContent = hintFor(room);
-    const team = room.mode === "team";
-    $("#mode").setAttribute("aria-pressed", String(team));
-    $("#mode-label").textContent = team ? "Double Dash: un kart in due contro Cupido" : "Sfida: un kart a testa";
-    document.body.classList.toggle("is-team", team);
+    if (room.phase === "lobby") {
+      renderMenu(room, rivalry);
+      updateBackdrop();
+    }
+    backdrop.setActive(room.phase === "lobby");
     renderLights(room, render, (lit) => game?.setLights(lit));
   };
   room.onChange(() => {
@@ -512,7 +515,17 @@ async function main() {
   $("#game").addEventListener("click", () => room.skipIntro());
   document.addEventListener("keydown", (e) => {
     if (e.key === " " || e.key === "Enter") room.skipIntro();
+    if (e.key === "Escape" && room.phase === "race") room.pause("toggle");
   });
+
+  // pause menu
+  room.onPause(() => {
+    game?.setPaused(room.paused);
+    $("#pause").hidden = !room.paused;
+  });
+  $("#pause-resume").addEventListener("click", () => room.pause("resume"));
+  $("#pause-restart").addEventListener("click", () => room.pause("restart"));
+  $("#pause-quit").addEventListener("click", () => room.pause("quit"));
 
   $("#back").addEventListener("click", () => room.backToLobby());
   $("#rematch").addEventListener("click", () => room.rematch());

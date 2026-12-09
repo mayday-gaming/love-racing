@@ -51,6 +51,8 @@ export interface KartState {
   wheelSpin: number;
   /** speed multiplier (bot rubber-banding) */
   power: number;
+  /** engine class: 0.85 (100cc), 1 (150cc), 1.18 (200cc) */
+  cc: number;
   /** seconds left of: spinning out, turbo, shield */
   spin: number;
   boost: number;
@@ -131,6 +133,7 @@ export function createKart(track: Track, s: number, lateral: number): KartState 
     drift: 0,
     wheelSpin: 0,
     power: 1,
+    cc: 1,
     spin: 0,
     boost: 0,
     shield: 0,
@@ -212,16 +215,16 @@ export function stepKart(k: KartState, rawInput: KartInput, track: Track, dt: nu
   // forward speed from current velocity
   k.speed = k.vx * fx + k.vz * fz;
 
-  let max = (k.offRoad && !k.air ? KART.offRoadMax : KART.maxSpeed) * k.power;
+  let max = (k.offRoad && !k.air ? KART.offRoadMax : KART.maxSpeed) * k.power * k.cc;
   if (k.mud) max *= 0.5;
-  if (k.boost > 0) max = KART.maxSpeed * 1.4;
+  if (k.boost > 0) max = KART.maxSpeed * 1.4 * k.cc;
 
   // throttle / brake / reverse
   if (k.boost > 0) {
     k.speed += 48 * dt; // turbo pushes even without gas
   } else if (input.gas && !input.brake) {
     const headroom = Math.max(0, 1 - k.speed / max);
-    k.speed += KART.accel * k.power * (0.35 + 0.65 * headroom) * dt;
+    k.speed += KART.accel * k.power * k.cc * (0.35 + 0.65 * headroom) * dt;
   } else if (input.brake) {
     if (k.speed > 0.5) k.speed -= KART.brake * dt;
     else k.speed = Math.max(-KART.reverseMax, k.speed - KART.reverseAccel * dt);
