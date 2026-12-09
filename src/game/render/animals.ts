@@ -233,3 +233,117 @@ export function nessie(): Creature {
     },
   };
 }
+
+/** A little egret of the Lesina lagoon: white, long black legs, S-shaped neck. */
+export function egret(): Creature {
+  const g = new THREE.Group();
+  const white = toon("#ffffff");
+  const black = toon("#2a2630");
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), white);
+  body.scale.set(1.5, 0.75, 0.75);
+  body.position.y = 1.35;
+  g.add(body);
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.7, 4, 8), white);
+  neck.position.set(0.5, 1.75, 0);
+  neck.rotation.z = -0.5;
+  g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), white);
+  head.position.set(0.72, 2.12, 0);
+  g.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.45, 6), black);
+  beak.rotation.z = -Math.PI / 2;
+  beak.position.set(1.0, 2.1, 0);
+  g.add(beak);
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.35, 5), white);
+  plume.rotation.z = Math.PI / 2 + 0.4;
+  plume.position.set(0.52, 2.2, 0);
+  g.add(plume);
+  const legs: THREE.Mesh[] = [];
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), black);
+    leg.position.set(0, 0.55, side * 0.12);
+    g.add(leg);
+    legs.push(leg);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat());
+    eye.position.set(0.8, 2.16, side * 0.1);
+    g.add(eye);
+  }
+  const phase = Math.random() * 10;
+  return {
+    root: g,
+    update(t, moving) {
+      const k = t * 7 + phase;
+      legs.forEach((l, i) => (l.rotation.z = moving ? Math.sin(k + i * Math.PI) * 0.45 : 0));
+      head.position.x = 0.72 + (moving ? Math.sin(k * 2) * 0.06 : 0); // the bobbing walk
+      body.rotation.z = moving ? Math.sin(k) * 0.05 : 0;
+    },
+  };
+}
+
+/** A Lapland reindeer: brown coat, pale neck, branching antlers (and a red nose). */
+export function reindeer(): Creature {
+  const g = new THREE.Group();
+  const coat = new THREE.MeshLambertMaterial({ color: "#7a5236", flatShading: true });
+  const pale = toon("#e9dcc6");
+  const antler = toon("#d8c7a4");
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 4, 10), coat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 1.35;
+  g.add(body);
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.55, 4, 8), pale);
+  neck.position.set(0.95, 1.8, 0);
+  neck.rotation.z = -0.7;
+  g.add(neck);
+  const head = new THREE.Group();
+  head.position.set(1.25, 2.15, 0);
+  g.add(head);
+  const skull = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.35, 4, 8), coat);
+  skull.rotation.z = Math.PI / 2 - 0.3;
+  head.add(skull);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), toon("#e8333f"));
+  nose.position.set(0.32, -0.1, 0);
+  head.add(nose);
+  for (const side of [-1, 1]) {
+    const main = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.8, 5), antler);
+    main.position.set(-0.05, 0.4, side * 0.18);
+    main.rotation.set(side * 0.35, 0, 0.3);
+    head.add(main);
+    for (const [y, r] of [
+      [0.35, 0.9],
+      [0.6, -0.8],
+    ]) {
+      const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.35, 5), antler);
+      tine.position.set(-0.05 + r * 0.12, y, side * (0.22 + y * 0.3));
+      tine.rotation.set(side * 0.3, 0, r);
+      head.add(tine);
+    }
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eyeMat());
+    eye.position.set(0.12, 0.08, side * 0.15);
+    head.add(eye);
+  }
+  const legs: THREE.Mesh[] = [];
+  for (const [x, z] of [
+    [0.6, 0.25],
+    [0.6, -0.25],
+    [-0.6, 0.25],
+    [-0.6, -0.25],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 1.0, 6), coat);
+    leg.position.set(x, 0.5, z);
+    g.add(leg);
+    legs.push(leg);
+  }
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), pale);
+  tail.position.set(-1.05, 1.45, 0);
+  g.add(tail);
+  const phase = Math.random() * 10;
+  return {
+    root: g,
+    update(t, moving) {
+      const k = t * 7 + phase;
+      legs.forEach((l, i) => (l.rotation.z = moving ? Math.sin(k + (i % 2) * Math.PI) * 0.45 : 0));
+      body.position.y = 1.35 + (moving ? Math.abs(Math.sin(k)) * 0.06 : 0);
+      head.rotation.z = moving ? Math.sin(k) * 0.06 : -0.25 + Math.sin(t * 1.1 + phase) * 0.1;
+    },
+  };
+}

@@ -1,7 +1,7 @@
-// Isle of Skye and Tobermory: the harbour front with its row of brightly
-// painted houses, the pier with the ferry, fishing boats and the lighthouse;
-// then Skye's moors with dry-stone walls, sheep and Highland cows grazing,
-// the Old Man of Storr, the Quiraing's cliffs, the Fairy Pools — and drizzle.
+// Isle of Skye: moors with dry-stone walls, sheep and Highland cows grazing,
+// a loch in the glen, the Old Man of Storr, the Quiraing's cliffs, the Fairy
+// Pools — and drizzle. (Tobermory's harbour pieces live here too and are
+// shared with tobermory.ts.)
 
 import * as THREE from "three";
 import type { Track } from "../sim/track";
@@ -11,10 +11,10 @@ import { distToPolyline, heather, hill, polygonMesh, riverMesh, shorePolygon } f
 import { insidePolygon } from "../sim/scenery";
 import { highlandCow, sheep, type Creature } from "./animals";
 
-const TOBERMORY = ["#c8413a", "#f2c14e", "#4a7fb5", "#e58fa8", "#f4f1ea", "#6aa36f", "#8a6bb5", "#f08a3c", "#5fb3c9"];
+export const TOBERMORY = ["#c8413a", "#f2c14e", "#4a7fb5", "#e58fa8", "#f4f1ea", "#6aa36f", "#8a6bb5", "#f08a3c", "#5fb3c9"];
 
 /** One painted house of the harbour front; its front faces −z. */
-function harbourHouse(color: string, w: number, h: number, d: number, rand: () => number): { g: THREE.Group; windows: THREE.Vector3[] } {
+export function harbourHouse(color: string, w: number, h: number, d: number, rand: () => number): { g: THREE.Group; windows: THREE.Vector3[] } {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flat(color));
   body.position.y = h / 2;
@@ -44,7 +44,7 @@ function harbourHouse(color: string, w: number, h: number, d: number, rand: () =
   return { g, windows };
 }
 
-function ferry(): THREE.Group {
+export function ferry(): THREE.Group {
   const g = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.BoxGeometry(36, 4.5, 9), flat("#1f1d22"));
   hull.position.y = 1.4;
@@ -67,7 +67,7 @@ function ferry(): THREE.Group {
   return g;
 }
 
-function boat(color: string): THREE.Group {
+export function boat(color: string): THREE.Group {
   const g = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.9, 6, 8, 1, false, 0, Math.PI), flat(color));
   hull.rotation.z = Math.PI / 2;
@@ -83,7 +83,7 @@ function boat(color: string): THREE.Group {
   return g;
 }
 
-function lighthouse(): THREE.Group {
+export function lighthouse(): THREE.Group {
   const g = new THREE.Group();
   const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(12, 0), flat("#6e6a62"));
   rock.scale.set(1.4, 0.5, 1.2);
@@ -166,78 +166,23 @@ function quiraing(rand: () => number): THREE.Group {
 
 export function buildSkye(track: Track): Scenery {
   const group = new THREE.Group();
-  const rand = rng(1788); // Tobermory was founded as a fishing port in 1788
+  const rand = rng(1745);
 
-  // --- the bay, north of the harbour front
-  const bay = shorePolygon(track, { side: -1, x0: -460, x1: 460, far: -720, clearance: 5, open: -26 });
-  group.add(polygonMesh(bay, new THREE.MeshLambertMaterial({ color: "#3d6f86", emissive: "#0f2a38", emissiveIntensity: 0.35 }), 0.03));
+  // a little loch in the glen, outside the loop
+  const loch = shorePolygon(track, { side: -1, x0: -300, x1: 260, far: -260, clearance: 14, open: -40 });
+  group.add(polygonMesh(loch, new THREE.MeshLambertMaterial({ color: "#3d6f86", emissive: "#0f2a38", emissiveIntensity: 0.35 }), 0.03));
 
-  // --- the harbour front: a row of painted houses facing the water
-  const front = track.at(0);
-  const rowZ = track.limit + 4;
-  const windows: THREE.Vector3[] = [];
-  const houses: THREE.Box2[] = [];
-  let x = -172;
-  let ci = 0;
-  while (x < 44) {
-    const w = 6 + rand() * 3;
-    const h = 8 + rand() * 4;
-    const d = 8;
-    // follow the road: find its z at this x
-    const p = track.project(x + w / 2, 10);
-    const s = track.samples[p.index];
-    const z = s.z + rowZ + d / 2;
-    const { g, windows: wins } = harbourHouse(TOBERMORY[ci % TOBERMORY.length], w, h, d, rand);
-    g.position.set(x + w / 2, 0, z);
-    group.add(g);
-    for (const wv of wins) windows.push(wv.clone().add(g.position));
-    houses.push(new THREE.Box2(new THREE.Vector2(x, z - d / 2), new THREE.Vector2(x + w, z + d / 2)));
-    x += w + 0.1;
-    ci += 1 + Math.floor(rand() * 2);
-  }
-  // all windows in two instanced meshes: white frames and dark panes
-  const frameGeo = new THREE.BoxGeometry(1.3, 1.6, 0.12);
-  const paneGeo = new THREE.BoxGeometry(0.95, 1.25, 0.14);
-  const frames = new THREE.InstancedMesh(frameGeo, flat("#f8f6f0"), windows.length);
-  const panes = new THREE.InstancedMesh(paneGeo, flat("#2e3b4e"), windows.length);
-  windows.forEach((wv, i) => {
-    frames.setMatrixAt(i, new THREE.Matrix4().makeTranslation(wv.x, wv.y, wv.z));
-    panes.setMatrixAt(i, new THREE.Matrix4().makeTranslation(wv.x, wv.y, wv.z - 0.02));
-  });
-  group.add(frames, panes);
-  // wooded knolls inside the loop, kept clear of the road
-  for (let tries = 0, placed = 0; placed < 6 && tries < 300; tries++) {
-    const r = 22 + rand() * 18;
-    const hx = -150 + rand() * 290;
-    const hz = 40 + rand() * 150;
+  // knolls inside the loop, kept clear of the road
+  for (let tries = 0, placed = 0; placed < 7 && tries < 300; tries++) {
+    const r = 20 + rand() * 18;
+    const hx = -170 + rand() * 330;
+    const hz = 20 + rand() * 170;
     if (Math.abs(track.project(hx, hz).lateral) < track.limit + r + 6) continue;
-    const k = hill(r, r * 0.45, rand() < 0.5 ? "#55803f" : "#4f7a42");
+    const k = hill(r, r * 0.45, rand() < 0.5 ? "#7d8d52" : "#708149");
     k.position.set(hx, 0, hz);
     group.add(k);
     placed++;
   }
-
-  // --- pier, ferry, boats, lighthouse
-  const pier = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 46), flat("#8a8275"));
-  pier.position.set(58, 0.5, -46);
-  group.add(pier);
-  const boatOfIsles = ferry();
-  boatOfIsles.position.set(76, 0, -62);
-  boatOfIsles.rotation.y = Math.PI / 2;
-  group.add(boatOfIsles);
-  const boats = Array.from({ length: 7 }, (_, i) => {
-    const b = boat(TOBERMORY[(i * 2) % TOBERMORY.length]);
-    b.userData.dynamic = true;
-    b.position.set(-150 + i * 32 + rand() * 10, 0, -48 - rand() * 30);
-    b.rotation.y = rand() * Math.PI;
-    group.add(b);
-    return b;
-  });
-  const lightPos = new THREE.Vector3(185, 0, -78);
-  const light = lighthouse();
-  light.position.copy(lightPos);
-  group.add(light);
-
   // --- Skye: the Cuillin, the Old Man of Storr, the Quiraing
   for (let i = 0; i < 14; i++) {
     const a = Math.PI * 0.05 + (i / 13) * Math.PI * 0.9;
@@ -291,11 +236,9 @@ export function buildSkye(track: Track): Scenery {
   });
 
   function blocked(bx: number, bz: number): boolean {
-    if (insidePolygon(bx, bz, bay)) return true;
+    if (insidePolygon(bx, bz, loch)) return true;
     if (Math.abs(track.project(bx, bz).lateral) < track.limit + 3) return true;
-    if (houses.some((b) => bx > b.min.x - 3 && bx < b.max.x + 3 && bz > b.min.y - 3 && bz < b.max.y + 4)) return true;
     if (distToPolyline(bx, bz, stream) < 10) return true;
-    if (Math.hypot(bx - lightPos.x, bz - lightPos.z) < 20) return true;
     return false;
   }
 
@@ -309,15 +252,15 @@ export function buildSkye(track: Track): Scenery {
     }
     return out;
   };
-  group.add(heather(free(380, -320, 20, 700, 420), rand));
-  for (const p of free(60, -320, 20, 700, 420)) {
+  group.add(heather(free(520, -320, -120, 700, 560), rand));
+  for (const p of free(80, -320, -120, 700, 560)) {
     const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2 + rand() * 2.5, 0), flat(rand() < 0.5 ? "#7d786d" : "#8f8a7e"));
     r.position.set(p.x, 0.5, p.z);
     r.rotation.set(rand(), rand() * 6, rand());
     group.add(r);
   }
   const grazers: Creature[] = [];
-  for (const p of free(18, -300, 40, 660, 320)) {
+  for (const p of free(26, -300, -100, 660, 460)) {
     const c = rand() < 0.75 ? sheep() : highlandCow();
     c.root.userData.dynamic = true;
     c.root.position.copy(p);
@@ -329,27 +272,22 @@ export function buildSkye(track: Track): Scenery {
   return {
     group,
     blocked,
-    viewpoint: { pos: new THREE.Vector3(40, 34, -120), look: new THREE.Vector3(-70, 6, 24) },
+    viewpoint: { pos: new THREE.Vector3(-40, 40, -150), look: new THREE.Vector3(120, 30, 260) },
     sky: { top: "#8696ab", horizon: "#e5e8ea" },
     light: { sky: "#eef1f5", ground: "#6f7d55", intensity: 1.7, sun: "#f6f2ea" },
     ground: "#7f9156",
     edge: () => "wall",
     weather: "rain",
     woods: {
-      count: 140,
+      count: 90,
       pineShare: 0.6,
       pine: ["#2c5640", "#33604a"],
       broad: ["#5e8a45", "#6f9a4f"],
-      area: [-260, 30, 320, 120],
+      area: [-300, -200, 620, 520],
     },
     update(t) {
-      boats.forEach((b, i) => {
-        b.position.y = Math.sin(t * 1.2 + i) * 0.15;
-        b.rotation.z = Math.sin(t * 0.9 + i) * 0.05;
-      });
       pools.forEach((f, i) => ((f.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(t * 6 + i) * 0.15));
       grazers.forEach((g) => g.update(t, false));
-      void front;
     },
   };
 }

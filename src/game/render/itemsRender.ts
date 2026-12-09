@@ -5,7 +5,7 @@ import type { Items } from "../sim/items";
 import type { Racer } from "../sim/race";
 import { toon } from "./driver";
 import { buildBike } from "./scanno";
-import { highlandCow, nessie, sheep, swan, type Creature } from "./animals";
+import { egret, highlandCow, nessie, reindeer, sheep, swan, type Creature } from "./animals";
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -181,7 +181,7 @@ export class ItemsRender {
         const bike = buildBike(rand, 1);
         creature = { root: bike.root, update: (t, moving) => bike.update(t, moving) };
       } else {
-        creature = { swan, sheep, cow: highlandCow, nessie }[c.kind]();
+        creature = { swan, sheep, cow: highlandCow, nessie, egret, reindeer }[c.kind]();
       }
       this.group.add(creature.root);
       this.crossers.push(creature);

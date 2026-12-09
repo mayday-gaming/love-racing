@@ -7,6 +7,9 @@ import { buildScanno } from "./scanno";
 import { buildLochNess } from "./lochness";
 import { buildSkye } from "./skye";
 import { buildArena } from "./arena";
+import { buildTobermory } from "./tobermory";
+import { buildLesina } from "./lesina";
+import { buildRovaniemi } from "./rovaniemi";
 import type { Scenery } from "./theme";
 import { mergeStatic } from "./kit";
 
@@ -140,7 +143,15 @@ export function buildWorld(track: Track): World {
   const world = new THREE.Group();
   const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
 
-  const builders = { scanno: buildScanno, lochness: buildLochNess, skye: buildSkye, arena: buildArena };
+  const builders = {
+    scanno: buildScanno,
+    lochness: buildLochNess,
+    tobermory: buildTobermory,
+    skye: buildSkye,
+    lesina: buildLesina,
+    rovaniemi: buildRovaniemi,
+    arena: buildArena,
+  };
   const scenery = builders[track.def.theme](track);
   world.add(scenery.group);
   mergeStatic(scenery.group); // hundreds of static boxes → a few draw calls
@@ -178,6 +189,9 @@ export function buildWorld(track: Track): World {
     const style = scenery.edge(side);
     if (style === "hedge") {
       world.add(new THREE.Mesh(wall(track, off, 1.3, 1.2, gap), hedgeMat));
+    } else if (style === "snow") {
+      // a ploughed snow bank
+      world.add(new THREE.Mesh(wall(track, off, 1.0, 1.8, gap), new THREE.MeshLambertMaterial({ color: "#f4f8fb", side: THREE.DoubleSide })));
     } else if (style === "wall") {
       world.add(new THREE.Mesh(wall(track, off, 0.95, 0.8, gap), stoneMat));
       world.add(new THREE.Mesh(wall(track, off, 0.12, 0.95, gap, 0.95), new THREE.MeshLambertMaterial({ color: "#6f6a60", side: THREE.DoubleSide })));

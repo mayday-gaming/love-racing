@@ -3,7 +3,7 @@
 import type { Conn, Host } from "../shared/transport";
 import type { Participant } from "../game/sim/race";
 import { CUPIDO_LOOK, sanitizeLook, type Look } from "../shared/look";
-import { TRACKS } from "../game/sim/tracks";
+import { CUPS, TRACKS } from "../game/sim/tracks";
 import { effectiveKind, initialMenu, nav, pageLabel, type Kind, type MenuPage, type MenuState, type NavKey } from "./menu";
 import {
   BOT_NAME,
@@ -122,7 +122,11 @@ export class GameRoom {
     if (this.phase !== "lobby") return;
     if (this.menu.page === "grid" && page !== "grid") this.clearReady();
     this.menu = { ...this.menu, page, cursor };
-    if (page === "track" && TRACKS[cursor]) this.menu.settings = { ...this.menu.settings, track: TRACKS[cursor].id };
+    if (page === "track") {
+      const s = this.menu.settings;
+      if (s.kind === "gp" && CUPS[cursor]) this.menu.settings = { ...s, cup: cursor };
+      else if (s.kind !== "gp" && TRACKS[cursor]) this.menu.settings = { ...s, track: TRACKS[cursor].id };
+    }
     this.announceLobby();
     this.changed();
   }
@@ -156,7 +160,12 @@ export class GameRoom {
 
   /** Last race of the Gran Premio already run? */
   get gpDone(): boolean {
-    return !!this.gp && this.gp.race === TRACKS.length - 1 && this.phase === "results";
+    return !!this.gp && this.gp.race === this.gpTracks.length - 1 && this.phase === "results";
+  }
+
+  /** the tracks of the cup being raced */
+  get gpTracks(): string[] {
+    return CUPS[this.menu.settings.cup]?.tracks ?? CUPS[0].tracks;
   }
 
   private announceLobby() {
@@ -437,7 +446,7 @@ export class GameRoom {
       this.teamRace = this.kind === "team";
       this.teamDriver = 0;
       this.gp = this.kind === "gp" ? { race: 0, wins: [0, 0] } : null;
-      this.trackId = this.gp ? TRACKS[0].id : this.kind === "battle" ? "arena" : s.track;
+      this.trackId = this.gp ? this.gpTracks[0] : this.kind === "battle" ? "arena" : s.track;
       this.startCountdown();
     }
   }
@@ -495,10 +504,10 @@ export class GameRoom {
         const gp: GpInfo | undefined = this.gp
           ? {
               race: this.gp.race + 1,
-              of: TRACKS.length,
+              of: this.gpTracks.length,
               mine: this.gp.wins[r.id],
               theirs: this.gp.wins[1 - r.id],
-              done: this.gp.race === TRACKS.length - 1,
+              done: this.gp.race === this.gpTracks.length - 1,
             }
           : undefined;
         this.send(pl, {
@@ -519,9 +528,9 @@ export class GameRoom {
   rematch() {
     if (this.phase !== "results") return;
     if (this.gp) {
-      if (this.gp.race < TRACKS.length - 1) this.gp.race++;
+      if (this.gp.race < this.gpTracks.length - 1) this.gp.race++;
       else this.gp = { race: 0, wins: [0, 0] };
-      this.trackId = TRACKS[this.gp.race].id;
+      this.trackId = this.gpTracks[this.gp.race];
     }
     this.startCountdown();
   }

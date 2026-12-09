@@ -27,6 +27,11 @@ test("menu: Double Dash needs two phones; battle skips the track page", () => {
   m = press(m, ["ok"], 2);
   assert.equal(m.settings.kind, "team");
   assert.equal(effectiveKind("team", 1), "race");
+  m = press(initialMenu(), ["ok", "right", "ok"]);
+  assert.equal(m.page, "track", "the Gran Premio picks a cup");
+  m = press(m, ["right", "ok"]);
+  assert.equal(m.settings.cup, 1);
+  assert.equal(m.page, "options");
   m = press(initialMenu(), ["ok", "left", "ok"]);
   assert.equal(m.settings.kind, "battle");
   assert.equal(m.settings.track, "arena");

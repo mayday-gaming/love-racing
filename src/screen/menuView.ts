@@ -3,7 +3,7 @@
 
 import type { GameRoom } from "./room";
 import { KINDS, effectiveKind, optionRows, type Kind, type NavKey, type Settings } from "./menu";
-import { TRACKS, trackById } from "../game/sim/tracks";
+import { CUPS, TRACKS, trackById } from "../game/sim/tracks";
 import { Track } from "../game/sim/track";
 import { formatTime } from "../game/sim/race";
 import { GP_NAME } from "../shared/protocol";
@@ -35,7 +35,7 @@ export function describe(s: Settings, humans: number): string {
   const kind = effectiveKind(s.kind, humans);
   const name = KINDS.find((k) => k.kind === kind)!.name;
   const parts = [name];
-  if (kind === "gp") parts.push(TRACKS.map((t) => t.name).join(", "));
+  if (kind === "gp") parts.push(`${CUPS[s.cup].name}: ${CUPS[s.cup].tracks.map((id) => trackById(id).name).join(", ")}`);
   else if (kind !== "battle") parts.push(trackById(s.track).name);
   parts.push(`${s.cc}cc`);
   if (kind !== "battle") parts.push(s.laps === 1 ? "1 giro" : `${s.laps} giri`);
@@ -59,18 +59,7 @@ export function buildMenu(room: GameRoom) {
     modes.append(li);
   });
 
-  // track cards
   const tracks = $("#track-cards");
-  TRACKS.forEach((t, i) => {
-    const li = document.createElement("li");
-    li.className = "card card-track";
-    li.setAttribute("role", "option");
-    li.dataset.cursor = String(i);
-    li.innerHTML = `${trackMap(t.id)}<span><span class="card-name"></span><span class="card-blurb"></span><span class="card-note"></span></span>`;
-    (li.querySelector(".card-name") as HTMLElement).textContent = t.name;
-    (li.querySelector(".card-blurb") as HTMLElement).textContent = t.blurb;
-    tracks.append(li);
-  });
 
   // a click picks (and confirms) whatever it lands on
   const pick = (page: "title" | "mode" | "track") => (e: Event) => {
@@ -119,6 +108,25 @@ export function buildMenu(room: GameRoom) {
   });
 }
 
+/** Track cards, or (for the Gran Premio) cup cards with their three maps. */
+function buildTrackCards(list: HTMLElement, cups: boolean) {
+  list.innerHTML = "";
+  list.classList.toggle("cards-cups", cups);
+  const items = cups
+    ? CUPS.map((c) => ({ name: c.name, blurb: c.blurb, maps: c.tracks.map(trackMap).join("") }))
+    : TRACKS.map((t) => ({ name: t.name, blurb: t.blurb, maps: trackMap(t.id) }));
+  items.forEach((it, i) => {
+    const li = document.createElement("li");
+    li.className = "card card-track";
+    li.setAttribute("role", "option");
+    li.dataset.cursor = String(i);
+    li.innerHTML = `<span class="card-maps">${it.maps}</span><span><span class="card-name"></span><span class="card-blurb"></span><span class="card-note"></span></span>`;
+    (li.querySelector(".card-name") as HTMLElement).textContent = it.name;
+    (li.querySelector(".card-blurb") as HTMLElement).textContent = it.blurb;
+    list.append(li);
+  });
+}
+
 export function renderMenu(room: GameRoom, rivalry: RivalryData) {
   const m = room.menu;
   const humans = room.humans.length;
@@ -145,11 +153,19 @@ export function renderMenu(room: GameRoom, rivalry: RivalryData) {
 
   if (m.page === "track") {
     const cards = $("#track-cards");
+    const cups = m.settings.kind === "gp";
+    if (cards.dataset.kind !== String(cups)) {
+      cards.dataset.kind = String(cups);
+      buildTrackCards(cards, cups);
+    }
+    $("#track-h").textContent = cups ? "Coppa" : "Circuito";
     select(cards, m.cursor);
-    cards.querySelectorAll<HTMLElement>(".card").forEach((el, i) => {
-      const rec = rivalry.records[TRACKS[i].id];
-      (el.querySelector(".card-note") as HTMLElement).textContent = rec ? `Record: ${formatTime(rec.time)} di ${rec.name}` : "";
-    });
+    if (!cups) {
+      cards.querySelectorAll<HTMLElement>(".card").forEach((el, i) => {
+        const rec = rivalry.records[TRACKS[i].id];
+        (el.querySelector(".card-note") as HTMLElement).textContent = rec ? `Record: ${formatTime(rec.time)} di ${rec.name}` : "";
+      });
+    }
   }
 
   if (m.page === "options") {

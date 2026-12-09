@@ -42,6 +42,9 @@ const TRACK_TITLES: Record<string, string> = {
   scanno: "Fulmine di Scanno",
   lochness: "Mostro di Loch Ness",
   skye: "Highlander di Skye",
+  tobermory: "Capitano di Tobermory",
+  lesina: "Anguilla di Lesina",
+  rovaniemi: "Renna di Rovaniemi",
 };
 
 const key = (name: string) => name.trim().toLowerCase();

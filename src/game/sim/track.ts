@@ -22,8 +22,8 @@ export interface Projection {
   lateral: number;
 }
 
-export type Theme = "scanno" | "lochness" | "skye" | "arena";
-export type CrosserKind = "swan" | "bike" | "nessie" | "sheep" | "cow";
+export type Theme = "scanno" | "lochness" | "tobermory" | "skye" | "lesina" | "rovaniemi" | "arena";
+export type CrosserKind = "swan" | "bike" | "nessie" | "sheep" | "cow" | "egret" | "reindeer";
 
 /** Something that crosses the road now and then (a hazard). */
 export interface CrosserDef {

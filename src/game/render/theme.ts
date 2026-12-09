@@ -2,7 +2,7 @@
 
 import type * as THREE from "three";
 
-export type EdgeStyle = "hedge" | "fence" | "wall";
+export type EdgeStyle = "hedge" | "fence" | "wall" | "snow";
 
 export interface Scenery {
   group: THREE.Group;
@@ -18,5 +18,5 @@ export interface Scenery {
   edge(side: 1 | -1): EdgeStyle;
   woods: { count: number; pineShare: number; pine: string[]; broad: string[]; area: [number, number, number, number] };
   /** optional extra particles (rain on Skye) */
-  weather?: "rain";
+  weather?: "rain" | "snow";
 }

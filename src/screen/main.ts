@@ -19,7 +19,7 @@ import { NO_INPUT } from "../game/sim/kart";
 import { audio } from "../game/audio";
 import { kartsLoaded, loadKarts } from "../game/render/models";
 import { ITEMS } from "../game/sim/items";
-import { TRACKS } from "../game/sim/tracks";
+import { CUPS } from "../game/sim/tracks";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -356,7 +356,7 @@ async function main() {
     const m = room.menu;
     const s = m.settings;
     const kind = effectiveKind(s.kind, room.humans.length);
-    backdrop.setTrack(m.page === "title" || m.page === "mode" || m.page === "records" ? s.track === "arena" ? "scanno" : s.track : kind === "gp" ? TRACKS[0].id : kind === "battle" ? "arena" : s.track);
+    backdrop.setTrack(m.page === "title" || m.page === "mode" || m.page === "records" ? s.track === "arena" ? "scanno" : s.track : kind === "gp" ? CUPS[s.cup].tracks[0] : kind === "battle" ? "arena" : s.track);
     const parts = m.page === "grid" ? room.participants(kind) : null;
     const key = JSON.stringify(parts);
     if (key !== showcaseKey) {
@@ -425,7 +425,7 @@ async function main() {
           const news = room.teamRace
             ? { records: [], personal: [] }
             : recordRace(rivalry, { trackId, results }, room.kind !== "trial");
-          const gp = room.gp ? { race: room.gp.race + 1, of: TRACKS.length, wins: [...room.gp.wins], done: room.gpDone } : null;
+          const gp = room.gp ? { race: room.gp.race + 1, of: room.gpTracks.length, wins: [...room.gp.wins], done: room.gpDone } : null;
           if (gp?.done) {
             const champ = [...results].sort((a, b) => gp.wins[b.id] - gp.wins[a.id])[0];
             if (!champ.bot && !room.teamRace) recordCup(rivalry, champ.name);

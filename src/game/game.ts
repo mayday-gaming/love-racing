@@ -631,7 +631,11 @@ export class Game {
           const v = this.views.find((x) => x.racer.id === e.id);
           if (v) {
             v.shake = 0.6;
-            this.banner(v, e.cause === "swan" ? "Il cigno!" : e.cause === "bike" ? "La bici!" : "Colpito!", 1000);
+            this.banner(
+              v,
+              ({ swan: "Il cigno!", bike: "La bici!", nessie: "Nessie!", sheep: "Le pecore!", cow: "La mucca!", egret: "L'airone!", reindeer: "La renna!" } as Record<string, string>)[e.cause] ?? "Colpito!",
+              1000,
+            );
           }
           if (human) this.opts.onHit?.(r.id);
           break;
@@ -671,6 +675,18 @@ export class Game {
           this.particles.emit({ x, y: 0.2, z, vx: (Math.random() - 0.5) * 4 - k.vx * 0.15, vy: 2 + Math.random() * 2,
             vz: (Math.random() - 0.5) * 4 - k.vz * 0.15, color: r.color, size: 0.22, life: 0.35, gravity: 9 });
         }
+      }
+    }
+    // snowflakes in Lapland: slow, big, drifting
+    if (this.scenery.weather === "snow" && !r.bot) {
+      for (let i = 0; i < 2; i++) {
+        this.particles.emit({
+          x: k.x + (Math.random() - 0.2) * 40 * fx + (Math.random() - 0.5) * 30 * -fz,
+          y: 6 + Math.random() * 8,
+          z: k.z + (Math.random() - 0.2) * 40 * fz + (Math.random() - 0.5) * 30 * fx,
+          vx: (Math.random() - 0.5) * 1.5, vy: -2.2, vz: (Math.random() - 0.5) * 1.5,
+          color: "#ffffff", size: 0.22, life: 3.2,
+        });
       }
     }
     // drizzle on Skye: a few streaks around the camera of each human
