@@ -1,31 +1,33 @@
-# ♥ Love Racing
+<div align="center">
 
-A kart racing game for two, played on a big screen with your phones as controllers.
+<a href="https://mayday-gaming.github.io/love-racing/"><img src="docs/cover.jpg" alt="Luca's kart on the track, chasing Cupido the bot, in third person under a purple sky" width="860"></a>
 
-Open the game on a PC or TV, scan the QR code with your phones, and you're on the starting grid. Playing alone? Race against **Cupido**, the bot. No apps to install and no server to run: the game is a static site on GitHub Pages, and the phones talk directly to the screen over WebRTC.
+# Love Racing
 
-**Play:** https://mayday-gaming.github.io/love-racing/
+**Kart racing for two on a big screen, with your phones as controllers.**
 
-## How it works
+[![Play in your browser](https://img.shields.io/badge/▶_play-in_your_browser-e0457b?style=for-the-badge)](https://mayday-gaming.github.io/love-racing/)
 
-```
- phone ──┐                              ┌── phone
-         │  WebRTC data channel (LAN)   │
-         └──────────►  screen  ◄────────┘
-                  (game runs here)
+![version: 0.1.0](https://img.shields.io/badge/version-0.1.0-3f8f88) ![players: 1-2](https://img.shields.io/badge/players-1--2-555) ![platform: PC or TV + phones](https://img.shields.io/badge/platform-PC_or_TV_+_phones-555) [![licence: MIT](https://img.shields.io/badge/licence-MIT-34476e)](LICENSE)
 
- PeerJS public broker: only for the initial handshake
-```
+</div>
 
-- **Screen** (`index.html`): creates a room with a 4-letter code, shows a QR code and runs all the game logic.
-- **Controller** (`play.html`): design your chibi driver with a live 3D preview, then steer by touch or tilt, with gas, brake, drift (hold it through a corner and release for a blue, orange or pink mini-turbo; tap it in the air off a ramp for a trick and a turbo on landing) and a button to use items. It sends input at ~30 Hz and measures latency.
-- **Race** (`src/game`): a pure TypeScript simulation (track spline, arcade kart physics, bot driver, lap rules) rendered with [Three.js](https://threejs.org). With two phones the screen splits top/bottom; with one, Cupido takes the empty seat.
-- **Audio** (`src/game/audio.ts`): music and effects are synthesised with the Web Audio API, no audio files. Browsers need one click on the screen to enable sound.
-- **Transport**: [PeerJS](https://peerjs.com) brokers the WebRTC handshake. After that, traffic flows directly between the phones and the screen on your Wi-Fi.
+Open the game on a PC or TV, scan the QR code with your phones, and you are on the starting grid. Playing alone? Race against **Cupido**, the bot.
 
-Phones and screen must be on the same network. Guest networks with client isolation block direct connections.
+No apps to install and no server to run: the game is a static site, and the phones talk to the screen directly over your Wi-Fi.
 
-## Development
+## Features
+
+- Chibi drivers you design on your phone, with a live 3D preview
+- Steer by tilt or touch, with gas, brake and a drift button: hold it through a corner for a blue, orange or pink mini-turbo
+- Mario Kart-style items: turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm
+- Tracks inspired by real places: Lago di Scanno, Loch Ness, Tobermory, the Isle of Skye, Lago di Lesina and Rovaniemi
+- Grand Prix with a saved rivalry, time trial with ghosts, balloon battle and Double Dash (two phones on one kart)
+- Jump ramps with mid-air tricks, turbo pads, mud, swans and road crossers
+- A new synthesised song every race, plus engines, drifts and jingles
+- A slow-motion finish replay
+
+## Run it locally
 
 ```sh
 npm install
@@ -34,60 +36,34 @@ npm run build      # type-check + production build into dist/
 npm test           # headless race simulation (bots lap the track)
 ```
 
-Screen URL options:
-
-| Option | Effect |
+| Screen URL option | Effect |
 | --- | --- |
-| `?laps=N` | race length, 1–9 laps (default 3) |
-| `?net=local` | single-PC mode, see below |
-| `?debug` | exposes `window.loveRacing` in the console |
+| `?laps=N` | Race length, 1-9 laps (default 3) |
+| `?net=local` | Single-PC mode: open the controller in other tabs of the same browser |
+| `?debug` | Exposes `window.loveRacing` in the console |
 
-Tilt steering needs HTTPS on iOS. The deployed site is fine; for local tests over the LAN, use touch steering.
+Phones and screen must be on the same network; tilt steering needs HTTPS on iOS.
 
-### Single-PC mode
+## Built with
 
-Add `?net=local` to the screen URL to use a `BroadcastChannel` instead of WebRTC. Then open the controller in other tabs of the same browser. This is useful for development and automated tests without network access.
+- TypeScript and [Vite](https://vitejs.dev)
+- [three.js](https://threejs.org) rendering over a pure TypeScript race simulation
+- [PeerJS](https://peerjs.com) for the WebRTC handshake
+- Web Audio for music and effects
 
-## Roadmap
+## Changelog and authors
 
-1. ✅ Rooms, QR join, live phone controllers
-2. ✅ 3D karts, split-screen, the Heart Lake track, laps and results, Cupido the bot
-3. ✅ Chibi drivers you design on your phone, synthesised racing music and sound effects, drift smoke, hearts and confetti
-4. ✅ Kenney karts, Mario Kart–style items (turbo, Cupid's arrow, bouncing heart, chocolate trap, love shield, petal storm), turbo pads, mud and swans
-5. ✅ Three tracks (Scanno, Loch Ness, Skye), drift with mini-turbo, jump ramps and tricks, Gran Premio and the saved rivalry
-6. ✅ Double Dash: two phones on one kart against Cupido
-7. ✅ Menu with the phone as a remote, pause, time trial with ghosts, balloon battle, finish replay, tilt steering by default, Tobermory, Lesina and Rovaniemi
+- What changed in each version: [CHANGELOG.md](CHANGELOG.md)
+- Who made what, and the work by others it uses: [AUTHORS.md](AUTHORS.md)
 
-## The tracks
+## Licence
 
-Pick a track from the menu on the screen, using the phone as a remote, the keyboard or the mouse.
+Released under the MIT licence: see [LICENSE](LICENSE).
 
-- **Lago di Scanno** is inspired by the real heart-shaped lake in Abruzzo: the green lake seen from the Osservatorio del Cuore, the Monti Marsicani, the stone village of Scanno, the little church of the Madonna del Lago on its rock, the lakeside cycle path (with cyclists crossing the road) and swan pedal boats.
-- **Loch Ness**: the shore road along the dark loch, Urquhart Castle on its promontory, the hills, then Inverness with its castle, cathedral and two bridges over the River Ness. Nessie crosses the road now and then.
-- **Tobermory**: the harbour front of the Isle of Mull with its painted houses, the ferry and the lighthouse, then up the hill past the upper town and the distillery, in the drizzle.
-- **Isola di Skye**: moors with dry-stone walls and a loch in the glen, the Old Man of Storr, the Quiraing and the Fairy Pools, with sheep and Highland cows on the road.
-- **Lago di Lesina**: the Gargano lagoon with the white houses and bell tower of Lesina, eel fences of reeds, fishing boats, the pine dune of Bosco Isola, trabucchi on the Adriatic, olive groves and egrets crossing.
-- **Rovaniemi**: Christmas in Lapland — Santa Claus Village with its log cabins and fairy lights, the big tree, the Arctic Circle line across the road, reindeer, snowmen, the frozen Kemijoki with the Lumberjack's Candle bridge, falling snow and the northern lights.
-- **Highland Games** is the arena for the balloon battle.
+---
 
-The Gran Premio has two cups: **Coppa Cuore** (Scanno, Lesina, Rovaniemi) and **Coppa Highlands** (Loch Ness, Tobermory, Skye).
+<div align="center">
 
-## Modes
+<sub>Part of <a href="https://mayday-gaming.github.io/"><b>Mayday Gaming</b></a>, hand-made games that run in the browser · made by <a href="https://github.com/its-me-mayday">Luca Maggio</a></sub>
 
-Gara singola, Gran Premio, Double Dash, Prova a tempo (no items or bots, against the ghost of the best lap saved on the PC) and Battaglia (three balloons each; a hit pops one). Options: 100/150/200cc, laps, items on or off. Pause from the phone or with Esc. When a race ends, the finish plays again in slow motion.
-
-## Double Dash
-
-Switch the lobby to **Double Dash** (on the screen, or the mode button on a phone) and the two of you share one kart against Cupido. One phone drives (wheel, pedals, drift); the other is the navigator, who fires the items and does the tricks off the ramps. Tap **Scambio** at any time to swap seats, and the two drivers swap places on the kart too.
-
-## Gran Premio and the rivalry
-
-Pick **Gran Premio** in the lobby to race the three tracks in a row: whoever wins more races takes the cup. The screen remembers, in the browser's local storage, every race between the drivers on that PC: the head-to-head score, cups, lap records per track and a few titles that come with them (Asso del volante, Fulmine di Scanno, Mostro di Loch Ness, Highlander di Skye).
-
-## Credits
-
-Kart models: [Car Kit](https://kenney.nl/assets/car-kit) by Kenney, CC0 (see `public/models/LICENSE-kenney.txt`).
-
-## License
-
-Code: [MIT](LICENSE)
+</div>
